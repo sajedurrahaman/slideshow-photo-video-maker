@@ -314,6 +314,15 @@ class VideoRevealAnim {
       // Full-screen dollars → fall down → clear.
       durationSec: 2.2,
     ),
+    VideoRevealAnim(
+      id: 'fx_08',
+      name: 'Red Curtain',
+      assetPath: 'assets/animations/fx_08_red_curtain.mp4',
+      alphaMatteAssetPath: 'assets/animations/fx_08_red_curtain_alpha.mp4',
+      thumbPath: 'assets/animations/fx_08_red_curtain_thumb.png',
+      // Theatrical red curtains closed → open (cover → clear).
+      durationSec: 2.2,
+    ),
   ];
 
   /// CapCut Out tab: play at clip end (clear → cover).
@@ -350,6 +359,33 @@ class VideoRevealAnim {
       alphaMatteAssetPath: 'assets/animations/fx_out_04_leaf_cover_alpha.mp4',
       thumbPath: 'assets/animations/fx_out_04_leaf_cover_thumb.png',
       durationSec: 2.0,
+    ),
+    VideoRevealAnim(
+      id: 'fx_out_05',
+      name: 'Ink Splash',
+      assetPath: 'assets/animations/fx_out_05_ink_splash.mp4',
+      alphaMatteAssetPath: 'assets/animations/fx_out_05_ink_splash_alpha.mp4',
+      thumbPath: 'assets/animations/fx_out_05_ink_splash_thumb.png',
+      // Clear → ink blotches expand → full cover.
+      durationSec: 2.2,
+    ),
+    VideoRevealAnim(
+      id: 'fx_out_06',
+      name: 'Ember Ash',
+      assetPath: 'assets/animations/fx_out_06_ember_ash.mp4',
+      alphaMatteAssetPath: 'assets/animations/fx_out_06_ember_ash_alpha.mp4',
+      thumbPath: 'assets/animations/fx_out_06_ember_ash_thumb.png',
+      // Clear → glowing embers rain → ash cover.
+      durationSec: 2.2,
+    ),
+    VideoRevealAnim(
+      id: 'fx_out_07',
+      name: 'Red Curtain',
+      assetPath: 'assets/animations/fx_out_07_silk_curtain.mp4',
+      alphaMatteAssetPath: 'assets/animations/fx_out_07_silk_curtain_alpha.mp4',
+      thumbPath: 'assets/animations/fx_out_07_silk_curtain_thumb.png',
+      // Clear → theatrical red curtains close (sparkle) → full cover.
+      durationSec: 2.2,
     ),
   ];
 
