@@ -2024,36 +2024,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     }
   }
 
-  /// Live preview when picking an In-anim (CapCut: seek start + play overlay).
-  Future<void> _playRevealAtClipStart(
-    VideoRevealAnim anim, {
-    required bool playMain,
-  }) async {
-    await _startRevealOverlay(anim, seekMainToStart: true);
-    if (playMain) {
-      await _controller?.play();
-      _syncStripToPlayhead();
-    }
-  }
-
-  /// Live preview when picking an Out-anim (CapCut: seek end window + play).
-  Future<void> _playRevealAtClipEnd(
-    VideoRevealAnim anim, {
-    required bool playMain,
-  }) async {
-    final out = _trimOut(_activeIndex);
-    final dur = anim.durationSec.clamp(
-      0.5,
-      math.max(0.5, _visibleDuration(_activeIndex)),
-    );
-    final start = math.max(_trimIn(_activeIndex), out - dur);
-    await _startRevealOverlay(anim, seekMainToStart: false, seekToSec: start);
-    if (playMain) {
-      await _controller?.play();
-      _syncStripToPlayhead();
-    }
-  }
-
   void _selectTool(VideoEditorTool t) {
     unawaited(_pausePreview());
     // Edit → same as tapping a clip: select timeline + clip tools navbar.
@@ -3399,25 +3369,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               ),
             ),
         ],
-      ),
-    );
-  }
-
-  Widget _collapsedLane({
-    required double width,
-    required double height,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(3),
-        ),
       ),
     );
   }
@@ -5639,95 +5590,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _editPanel(AppResponsive rs) {
-    final actions = [
-      (
-        Icons.content_cut,
-        'Split',
-        () {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('Split coming soon')));
-        },
-      ),
-      (
-        Icons.content_copy_outlined,
-        'Duplicate',
-        () {
-          if (_clips.isEmpty) return;
-          setState(() => _clips.insert(_activeIndex + 1, _clips[_activeIndex]));
-        },
-      ),
-      (
-        Icons.delete_outline,
-        'Delete',
-        () async {
-          if (_clips.length <= 1) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Keep at least one clip')),
-            );
-            return;
-          }
-          setState(() => _clips.removeAt(_activeIndex));
-          await _loadClip(_activeIndex.clamp(0, _clips.length - 1));
-        },
-      ),
-      (
-        Icons.speed,
-        'Speed',
-        () {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('Speed coming soon')));
-        },
-      ),
-      (
-        Icons.volume_up_outlined,
-        'Volume',
-        () {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Volume coming soon')));
-        },
-      ),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _panelHeader(rs, 'Edit'),
-        Expanded(
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: rs.w(14)),
-            itemCount: actions.length,
-            separatorBuilder: (_, _) => SizedBox(width: rs.w(14)),
-            itemBuilder: (context, i) {
-              final a = actions[i];
-              return InkWell(
-                onTap: a.$3,
-                child: SizedBox(
-                  width: rs.w(64),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(a.$1, color: AppColors.textDark, size: rs.r(26)),
-                      SizedBox(height: rs.h(6)),
-                      Text(
-                        a.$2,
-                        style: TextStyle(
-                          fontSize: rs.sp(11),
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
     );
   }
 

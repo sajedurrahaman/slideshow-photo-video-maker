@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
@@ -538,42 +537,6 @@ class _EditorScreenState extends State<EditorScreen>
     if (!project.isPreviewPlaying) {
       await project.togglePreviewPlayback();
     }
-  }
-
-  /// Preview row shown inside SectionSheet for every tool.
-  Widget _previewRow(SlideshowProject project) {
-    // Default None play stays enabled even while another effect is baking.
-    final disabled =
-        project.isProcessing ||
-        (project.isPreparingPreview &&
-            project.selectedSlideTransition.type != SlideTransitionType.none);
-    return Row(
-      children: [
-        SizedBox(
-          width: 88,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: _timeText(project),
-          ),
-        ),
-        Expanded(
-          child: Center(
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              onPressed: disabled ? null : _preview,
-              icon: Icon(
-                project.isPreviewPlaying
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
-              ),
-              iconSize: 32,
-              color: Colors.black87,
-            ),
-          ),
-        ),
-        const SizedBox(width: 88),
-      ],
-    );
   }
 
   /// Warm preview after Duration / Animation / Background / Crop check.
@@ -5220,7 +5183,6 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
   /// Sheet opens with My Music selected by default.
   _MusicSourceTab _source = _MusicSourceTab.myMusic;
   final AudioPlayer _previewPlayer = AudioPlayer();
-  String? _previewPath;
   bool _previewPlaying = false;
 
   @override
@@ -5265,12 +5227,8 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
       await _previewPlayer.stop();
     } catch (_) {}
     if (mounted) {
-      setState(() {
-        _previewPath = null;
-        _previewPlaying = false;
-      });
+      setState(() => _previewPlaying = false);
     } else {
-      _previewPath = null;
       _previewPlaying = false;
     }
   }

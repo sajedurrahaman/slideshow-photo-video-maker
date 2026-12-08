@@ -145,19 +145,5 @@ class VideoRevealAnim {
     ),
   ];
 
-  /// Offline local lists only. Prefer [FxCatalogApi.inCatalog]/[outCatalog] in UI.
-  static List<VideoRevealAnim> get catalog => localCatalog;
-  static List<VideoRevealAnim> get outCatalog => localOutCatalog;
-
-  static VideoRevealAnim? byId(String? id) {
-    if (id == null) return null;
-    for (final a in localCatalog) {
-      if (a.id == id) return a;
-    }
-    for (final a in localOutCatalog) {
-      if (a.id == id) return a;
-    }
-    return null;
-  }
 }
 
