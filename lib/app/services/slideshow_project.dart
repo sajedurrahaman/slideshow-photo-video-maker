@@ -16,6 +16,7 @@ import 'package:image/image.dart' as img;
 import '../core/constants/app_constants.dart';
 import '../models/models.dart';
 import 'effect_overlay_service.dart';
+import 'effects_catalog_api.dart';
 import 'frame_compositor.dart';
 import 'photo_animation_engine.dart';
 import 'text_overlay_host.dart';
@@ -749,10 +750,13 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     final effectId = map['overlayEffectId'] as String?;
     OverlayEffect? effect;
     if (effectId != null) {
-      for (final e in OverlayEffect.all) {
-        if (e.id == effectId) {
-          effect = e;
-          break;
+      effect = EffectsCatalogApi.byId(effectId);
+      if (effect == null) {
+        for (final e in OverlayEffect.localFallback) {
+          if (e.id == effectId) {
+            effect = e;
+            break;
+          }
         }
       }
     }
@@ -1138,7 +1142,20 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
 
   /// Live overlay needs no bake — kept for Play path compatibility.
   Future<void> ensureOverlayReadyForPreview() async {
-    if (selectedOverlayEffect == null) return;
+    final current = selectedOverlayEffect;
+    if (current == null) return;
+    if (current.isRemote &&
+        (current.assetPath.isEmpty || !File(current.assetPath).existsSync())) {
+      try {
+        final resolved = await EffectsCatalogApi.ensureLocalFiles(current);
+        selectedOverlayEffect = resolved;
+        final i =
+            EffectsCatalogApi.remote.indexWhere((e) => e.id == resolved.id);
+        if (i >= 0) EffectsCatalogApi.remote[i] = resolved;
+      } catch (e, st) {
+        debugPrint('Effect ensure failed (${current.id}): $e\n$st');
+      }
+    }
     if (!isEffectOverlayEnabled) {
       isEffectOverlayEnabled = true;
       notifyListeners();
@@ -3259,10 +3276,18 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
 
       // Bake FX with the same JPEG proxies + screenBlend as live preview so
       // export does not pick up FFmpeg full-res screen haze.
-      final exportEffect = isEffectOverlayEnabled
+      var exportEffect = isEffectOverlayEnabled
           ? selectedOverlayEffect
           : null;
+      if (exportEffect != null &&
+          exportEffect.isRemote &&
+          (exportEffect.assetPath.isEmpty ||
+              !File(exportEffect.assetPath).existsSync())) {
+        exportEffect = await EffectsCatalogApi.ensureLocalFiles(exportEffect);
+        selectedOverlayEffect = exportEffect;
+      }
       List<File> effectFrameFiles = const [];
+      final OverlayBlendMode? exportBlend = exportEffect?.blend;
       if (exportEffect != null) {
         final (ew, eh) = EffectOverlayService.cappedSize(w, h, maxSide: 360);
         effectFrameFiles = await EffectOverlayService.previewFrames(
@@ -3333,11 +3358,11 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
           }
           fxCache[idx] = fx;
         }
-        if (fx == null) return image;
+        if (fx == null || exportBlend == null) return image;
         return EffectOverlayService.compose(
           image,
           fx,
-          blend: exportEffect.blend,
+          blend: exportBlend,
         );
       }
 

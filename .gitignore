@@ -50,3 +50,7 @@ app.*.map.json
 # Local asset generation tooling
 .tools_venv/
 .tools_tmp/
+
+# Firebase Hosting CLI
+/node_modules/
+npm-debug.log*

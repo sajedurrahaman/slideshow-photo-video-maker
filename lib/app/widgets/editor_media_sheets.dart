@@ -5,7 +5,9 @@ import 'package:just_audio/just_audio.dart';
 
 import '../core/theme/app_theme.dart';
 import '../models/models.dart';
+import '../services/effects_catalog_api.dart';
 import 'editTool_sheet.dart';
+import 'media_thumb.dart';
 
 /// CapCut-style Text sheet for video editor (same chrome as slideshow).
 class EditorTextToolSheet extends StatelessWidget {
@@ -335,7 +337,8 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
 }
 
 /// Slideshow-matching Effects picker (horizontal FX thumbs).
-class EditorEffectsPickerSheet extends StatelessWidget {
+/// Local fallback (first 5) + remote Effects API items; download happens on select.
+class EditorEffectsPickerSheet extends StatefulWidget {
   const EditorEffectsPickerSheet({
     super.key,
     required this.height,
@@ -352,10 +355,55 @@ class EditorEffectsPickerSheet extends StatelessWidget {
   final ValueChanged<OverlayEffect?> onSelect;
 
   @override
+  State<EditorEffectsPickerSheet> createState() =>
+      _EditorEffectsPickerSheetState();
+}
+
+class _EditorEffectsPickerSheetState extends State<EditorEffectsPickerSheet> {
+  String? _downloadingId;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    await EffectsCatalogApi.refresh();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _onTap(OverlayEffect? effect) async {
+    if (effect == null) {
+      widget.onSelect(null);
+      return;
+    }
+    if (!effect.isRemote) {
+      widget.onSelect(effect);
+      return;
+    }
+    setState(() => _downloadingId = effect.id);
+    try {
+      final resolved = await EffectsCatalogApi.ensureLocalFiles(effect);
+      final i = EffectsCatalogApi.remote.indexWhere((e) => e.id == resolved.id);
+      if (i >= 0) EffectsCatalogApi.remote[i] = resolved;
+      if (!mounted) return;
+      widget.onSelect(resolved);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not download ${effect.name}')),
+      );
+    } finally {
+      if (mounted) setState(() => _downloadingId = null);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final effects = OverlayEffect.all;
+    final effects = EffectsCatalogApi.all;
     return SizedBox(
-      height: height,
+      height: widget.height,
       child: ColoredBox(
         color: Colors.white,
         child: Column(
@@ -365,12 +413,12 @@ class EditorEffectsPickerSheet extends StatelessWidget {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: onClose,
+                    onPressed: widget.onClose,
                     icon: const Icon(Icons.close, color: AppColors.textDark),
                   ),
                   const Expanded(child: Center(child: SheetTitle('Effects'))),
                   IconButton(
-                    onPressed: onConfirm,
+                    onPressed: widget.onConfirm,
                     icon: const Icon(Icons.check, color: AppColors.primary),
                   ),
                 ],
@@ -384,11 +432,11 @@ class EditorEffectsPickerSheet extends StatelessWidget {
                 separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (context, i) {
                   if (i == 0) {
-                    final noneSel = selectedId == null;
+                    final noneSel = widget.selectedId == null;
                     return _EffectTile(
                       label: 'None',
                       selected: noneSel,
-                      onTap: () => onSelect(null),
+                      onTap: () => unawaited(_onTap(null)),
                       child: const ColoredBox(
                         color: Color(0xFF2C2C2E),
                         child: Center(
@@ -402,18 +450,56 @@ class EditorEffectsPickerSheet extends StatelessWidget {
                     );
                   }
                   final effect = effects[i - 1];
-                  final isSel = selectedId == effect.id;
+                  final isSel = widget.selectedId == effect.id;
+                  final downloading = _downloadingId == effect.id;
                   return _EffectTile(
                     label: effect.name,
                     selected: isSel,
-                    onTap: () => onSelect(effect),
-                    child: Image.asset(
-                      effect.thumbPath,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const ColoredBox(
-                        color: Colors.black,
-                        child: Icon(Icons.auto_awesome, color: Colors.white54),
-                      ),
+                    onTap: downloading
+                        ? () {}
+                        : () => unawaited(_onTap(effect)),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        MediaThumb(
+                          path: effect.thumbPath.isNotEmpty
+                              ? effect.thumbPath
+                              : (effect.remoteThumbUrl ?? ''),
+                          error: const ColoredBox(
+                            color: Colors.black,
+                            child: Icon(
+                              Icons.auto_awesome,
+                              color: Colors.white54,
+                            ),
+                          ),
+                        ),
+                        if (effect.isRemote && !downloading)
+                          const Align(
+                            alignment: Alignment.bottomRight,
+                            child: Padding(
+                              padding: EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.cloud_download_outlined,
+                                size: 14,
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ),
+                        if (downloading)
+                          const ColoredBox(
+                            color: Color(0x66000000),
+                            child: Center(
+                              child: SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   );
                 },

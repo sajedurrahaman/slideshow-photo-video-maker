@@ -242,13 +242,16 @@ enum OverlayBlendMode {
   chromaGreen,
 }
 
-/// Bundled particle / FX overlay clips shown in the Effects picker.
+/// Particle / FX overlay clips shown in the Effects picker.
 class OverlayEffect {
   final String id;
   final String name;
   final String assetPath;
   final String thumbPath;
   final OverlayBlendMode blend;
+  final bool isRemote;
+  final String? remoteVideoUrl;
+  final String? remoteThumbUrl;
 
   const OverlayEffect({
     required this.id,
@@ -256,7 +259,37 @@ class OverlayEffect {
     required this.assetPath,
     required this.thumbPath,
     this.blend = OverlayBlendMode.screen,
+    this.isRemote = false,
+    this.remoteVideoUrl,
+    this.remoteThumbUrl,
   });
+
+  bool get isBundledAsset => !isRemote && assetPath.startsWith('assets/');
+
+  OverlayEffect copyWithResolved({
+    required String assetPath,
+    required String thumbPath,
+  }) {
+    return OverlayEffect(
+      id: id,
+      name: name,
+      assetPath: assetPath,
+      thumbPath: thumbPath,
+      blend: blend,
+      isRemote: isRemote,
+      remoteVideoUrl: remoteVideoUrl,
+      remoteThumbUrl: remoteThumbUrl,
+    );
+  }
+
+  /// First 5 effects kept in the app bundle as offline fallback.
+  static const localFallback = <OverlayEffect>[
+    effect01,
+    effect02,
+    effect03,
+    effect04,
+    effect05,
+  ];
 
   static const effect01 = OverlayEffect(
     id: 'effect_01',
@@ -293,134 +326,11 @@ class OverlayEffect {
     thumbPath: 'assets/effects/effect_05_thumb.jpg',
   );
 
-  static const effect06 = OverlayEffect(
-    id: 'effect_06',
-    name: 'Flowers',
-    assetPath: 'assets/effects/effect_06.mp4',
-    thumbPath: 'assets/effects/effect_06_thumb.jpg',
-  );
+  /// Bundled offline list only (01–05). Extra effects come from Firestore.
+  static const List<OverlayEffect> bundledAll = localFallback;
 
-  static const effect07 = OverlayEffect(
-    id: 'effect_07',
-    name: 'Sparkles',
-    assetPath: 'assets/effects/effect_07.mp4',
-    thumbPath: 'assets/effects/effect_07_thumb.jpg',
-  );
-
-  static const effect08 = OverlayEffect(
-    id: 'effect_08',
-    name: 'Snow',
-    assetPath: 'assets/effects/effect_08.mp4',
-    thumbPath: 'assets/effects/effect_08_thumb.jpg',
-  );
-
-  static const effect09 = OverlayEffect(
-    id: 'effect_09',
-    name: 'Bubbles',
-    assetPath: 'assets/effects/effect_09.mp4',
-    thumbPath: 'assets/effects/effect_09_thumb.jpg',
-  );
-
-  static const effect10 = OverlayEffect(
-    id: 'effect_10',
-    name: 'Fireflies',
-    assetPath: 'assets/effects/effect_10.mp4',
-    thumbPath: 'assets/effects/effect_10_thumb.jpg',
-  );
-
-  static const effect11 = OverlayEffect(
-    id: 'effect_11',
-    name: 'Confetti',
-    assetPath: 'assets/effects/effect_11.mp4',
-    thumbPath: 'assets/effects/effect_11_thumb.jpg',
-  );
-
-  static const effect12 = OverlayEffect(
-    id: 'effect_12',
-    name: 'Sakura',
-    assetPath: 'assets/effects/effect_12.mp4',
-    thumbPath: 'assets/effects/effect_12_thumb.jpg',
-  );
-
-  static const effect13 = OverlayEffect(
-    id: 'effect_13',
-    name: 'Love Hearts',
-    assetPath: 'assets/effects/effect_13.mp4',
-    thumbPath: 'assets/effects/effect_13_thumb.jpg',
-  );
-
-  static const effect14 = OverlayEffect(
-    id: 'effect_14',
-    name: 'Gems',
-    assetPath: 'assets/effects/effect_14.mp4',
-    thumbPath: 'assets/effects/effect_14_thumb.jpg',
-  );
-
-  static const effect15 = OverlayEffect(
-    id: 'effect_15',
-    name: 'Coins',
-    assetPath: 'assets/effects/effect_15.mp4',
-    thumbPath: 'assets/effects/effect_15_thumb.jpg',
-  );
-
-  static const effect16 = OverlayEffect(
-    id: 'effect_16',
-    name: 'Rainbow Stars',
-    assetPath: 'assets/effects/effect_16.mp4',
-    thumbPath: 'assets/effects/effect_16_thumb.jpg',
-  );
-
-  static const effect17 = OverlayEffect(
-    id: 'effect_17',
-    name: 'Autumn Leaves',
-    assetPath: 'assets/effects/effect_17.mp4',
-    thumbPath: 'assets/effects/effect_17_thumb.jpg',
-  );
-
-  static const effect18 = OverlayEffect(
-    id: 'effect_18',
-    name: 'Soft Petals',
-    assetPath: 'assets/effects/effect_18.mp4',
-    thumbPath: 'assets/effects/effect_18_thumb.jpg',
-  );
-
-  static const effect19 = OverlayEffect(
-    id: 'effect_19',
-    name: 'Music Notes',
-    assetPath: 'assets/effects/effect_19.mp4',
-    thumbPath: 'assets/effects/effect_19_thumb.jpg',
-  );
-
-  static const effect20 = OverlayEffect(
-    id: 'effect_20',
-    name: 'Clovers',
-    assetPath: 'assets/effects/effect_20.mp4',
-    thumbPath: 'assets/effects/effect_20_thumb.jpg',
-  );
-
-  /// All bundled video effects shown in the Effects list (20 → 01).
-  static const List<OverlayEffect> all = [
-    effect20,
-    effect19,
-    effect18,
-    effect17,
-    effect16,
-    effect15,
-    effect14,
-    effect13,
-    effect12,
-    effect11,
-    effect10,
-    effect09,
-    effect08,
-    effect07,
-    effect06,
-    effect05,
-    effect04,
-    effect03,
-    effect02,
-    effect01,
-  ];
+  /// Offline/local list only (first 5). Prefer [EffectsCatalogApi.all] in UI.
+  static List<OverlayEffect> get all => localFallback;
 }
 
 class AppThemes {

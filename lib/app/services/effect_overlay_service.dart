@@ -29,7 +29,12 @@ class EffectOverlayService {
     );
   }
 
+  /// Resolves a bundled asset path or an already-downloaded absolute file path.
   static Future<String> assetFilePath(String assetPath) {
+    if (!assetPath.startsWith('assets/')) {
+      final f = File(assetPath);
+      if (f.existsSync() && f.lengthSync() > 0) return Future.value(f.path);
+    }
     return _assetCopies.putIfAbsent(
       assetPath,
       () => _copyAssetToTemp(assetPath),

@@ -20,8 +20,10 @@ import '../core/responsive/app_responsive.dart';
 import '../core/theme/app_theme.dart';
 import '../models/models.dart';
 import '../services/effect_overlay_service.dart';
+import '../services/effects_catalog_api.dart';
 import '../services/draft_service.dart';
 import '../services/slideshow_project.dart';
+import '../widgets/media_thumb.dart';
 import 'crop_screen.dart';
 import '../widgets/editTool_sheet.dart';
 import '../widgets/preparing_preview_overlay.dart';
@@ -160,6 +162,9 @@ class _EditorScreenState extends State<EditorScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _stripController.addListener(_onStripScroll);
+    unawaited(EffectsCatalogApi.refresh().then((_) {
+      if (mounted) setState(() {});
+    }));
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Let the editor paint first so Next→route is not blocked by decode.
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -5649,6 +5654,7 @@ class _EffectsPickerSheet extends StatefulWidget {
 
 class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
   String? _previewId;
+  String? _downloadingId;
 
   @override
   void initState() {
@@ -5660,16 +5666,59 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
       if (!mounted) return;
       widget.project.stopPreviewPlayback();
     });
+    unawaited(EffectsCatalogApi.refresh().then((_) {
+      if (mounted) setState(() {});
+    }));
+  }
+
+  Future<void> _pick(OverlayEffect effect) async {
+    final project = widget.project;
+    final same = project.selectedOverlayEffect?.id == effect.id;
+    if (same) {
+      if (project.overlaySourceDurationSec != null) {
+        unawaited(project.togglePreviewPlayback());
+      } else {
+        widget.onPreviewLoading(true);
+      }
+      setState(() => _previewId = effect.id);
+      return;
+    }
+    if (project.isPreviewPlaying) {
+      project.stopPreviewPlayback();
+    }
+    widget.onPreviewLoading(true);
+    var resolved = effect;
+    if (effect.isRemote) {
+      setState(() => _downloadingId = effect.id);
+      try {
+        resolved = await EffectsCatalogApi.ensureLocalFiles(effect);
+        final i =
+            EffectsCatalogApi.remote.indexWhere((e) => e.id == resolved.id);
+        if (i >= 0) EffectsCatalogApi.remote[i] = resolved;
+      } catch (e) {
+        if (!mounted) return;
+        widget.onPreviewLoading(false);
+        setState(() => _downloadingId = null);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not download ${effect.name}')),
+        );
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _downloadingId = null);
+    }
+    project.previewPickOverlayEffect(resolved);
+    setState(() => _previewId = resolved.id);
   }
 
   @override
   Widget build(BuildContext context) {
-    final effects = OverlayEffect.all;
+    final effects = EffectsCatalogApi.all;
     final selected = widget.project.selectedOverlayEffect;
     return ColoredBox(
       color: Colors.white,
-            child: Column(
-              children: [
+      child: Column(
+        children: [
           SizedBox(
             height: 44,
             child: Row(
@@ -5700,29 +5749,13 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
                 final effect = effects[i];
                 final isSel = selected?.id == effect.id;
                 final playing = isSel && _previewId == effect.id;
+                final downloading = _downloadingId == effect.id;
                 return _EffectOverlayTile(
                   effect: effect,
                   selected: isSel,
                   playing: playing,
-                  onTap: () {
-                    final project = widget.project;
-                    final same = project.selectedOverlayEffect?.id == effect.id;
-                    if (same) {
-                      if (project.overlaySourceDurationSec != null) {
-                        unawaited(project.togglePreviewPlayback());
-                      } else {
-                        widget.onPreviewLoading(true);
-                      }
-                      setState(() => _previewId = effect.id);
-                      return;
-                    }
-                    if (project.isPreviewPlaying) {
-                      project.stopPreviewPlayback();
-                    }
-                    widget.onPreviewLoading(true);
-                    project.previewPickOverlayEffect(effect);
-                    setState(() => _previewId = effect.id);
-                  },
+                  downloading: downloading,
+                  onTap: downloading ? () {} : () => unawaited(_pick(effect)),
                 );
               },
             ),
@@ -5739,11 +5772,13 @@ class _EffectOverlayTile extends StatelessWidget {
     required this.selected,
     required this.playing,
     required this.onTap,
+    this.downloading = false,
   });
 
   final OverlayEffect effect;
   final bool selected;
   final bool playing;
+  final bool downloading;
   final VoidCallback onTap;
 
   @override
@@ -5762,10 +5797,44 @@ class _EffectOverlayTile extends StatelessWidget {
                 borderRadius: 2,
                 width: 2,
                 backgroundColor: Colors.black,
-                child: _EffectLoopPreview(
-                  assetPath: effect.assetPath,
-                  thumbPath: effect.thumbPath,
-                  playing: playing,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _EffectLoopPreview(
+                      assetPath: effect.assetPath,
+                      thumbPath: effect.thumbPath.isNotEmpty
+                          ? effect.thumbPath
+                          : (effect.remoteThumbUrl ?? ''),
+                      playing: playing && !downloading,
+                      isRemote: effect.isRemote,
+                    ),
+                    if (effect.isRemote && !downloading)
+                      const Align(
+                        alignment: Alignment.bottomRight,
+                        child: Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.cloud_download_outlined,
+                            size: 14,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      ),
+                    if (downloading)
+                      const ColoredBox(
+                        color: Color(0x66000000),
+                        child: Center(
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -5808,11 +5877,13 @@ class _EffectLoopPreview extends StatefulWidget {
     required this.assetPath,
     required this.thumbPath,
     required this.playing,
+    this.isRemote = false,
   });
 
   final String assetPath;
   final String thumbPath;
   final bool playing;
+  final bool isRemote;
 
   @override
   State<_EffectLoopPreview> createState() => _EffectLoopPreviewState();
@@ -5844,9 +5915,12 @@ class _EffectLoopPreviewState extends State<_EffectLoopPreview> {
   }
 
   Future<void> _ensurePlaying() async {
+    if (widget.assetPath.isEmpty) return;
     var c = _controller;
     if (c == null) {
-      c = VideoPlayerController.asset(widget.assetPath);
+      c = widget.assetPath.startsWith('assets/')
+          ? VideoPlayerController.asset(widget.assetPath)
+          : VideoPlayerController.file(File(widget.assetPath));
       _controller = c;
       try {
         await c.initialize();
@@ -5903,13 +5977,14 @@ class _EffectLoopPreviewState extends State<_EffectLoopPreview> {
         ),
       );
     }
-    return Image.asset(
-      widget.thumbPath,
+    return MediaThumb(
+      path: widget.thumbPath,
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
-      errorBuilder: (_, _, _) =>
-          const Center(child: Icon(Icons.auto_awesome, color: Colors.white54)),
+      error: const Center(
+        child: Icon(Icons.auto_awesome, color: Colors.white54),
+      ),
     );
   }
 }

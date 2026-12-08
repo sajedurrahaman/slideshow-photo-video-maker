@@ -34,6 +34,8 @@ dependencies:
   upgrader: ^13.7.0
   google_mobile_ads: ^9.2.0
   ffmpeg_kit_flutter_new_min_gpl: ^2.6.8
+  http: ^1.6.0
+  cloud_firestore: ^7.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

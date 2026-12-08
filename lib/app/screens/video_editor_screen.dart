@@ -20,10 +20,14 @@ import '../core/constants/app_constants.dart';
 import '../core/responsive/app_responsive.dart';
 import '../core/theme/app_theme.dart';
 import '../models/models.dart';
+import '../models/video_reveal_anim.dart';
 import '../services/effect_overlay_service.dart';
+import '../services/effects_catalog_api.dart';
+import '../services/fx_catalog_api.dart';
 import '../services/text_overlay_host.dart';
 import '../widgets/editTool_sheet.dart';
 import '../widgets/editor_media_sheets.dart';
+import '../widgets/media_thumb.dart';
 import '../widgets/music_edit_sheet.dart';
 import '../widgets/preparing_preview_overlay.dart';
 import '../widgets/text_tools_sheet.dart';
@@ -252,155 +256,6 @@ class _PlacedVideoSticker {
   double scale;
 }
 
-/// CapCut-style opening reveal overlays (applied at clip start).
-class VideoRevealAnim {
-  const VideoRevealAnim({
-    required this.id,
-    required this.name,
-    required this.assetPath,
-    required this.thumbPath,
-    required this.durationSec,
-    this.portalReveal = false,
-    this.alphaMatteAssetPath,
-  });
-
-  final String id;
-  final String name;
-  final String assetPath;
-  final String thumbPath;
-  final double durationSec;
-
-  /// Legacy flag (unused — all In FX use color + alpha matte like Leaf Reveal).
-  final bool portalReveal;
-
-  /// Grayscale alpha matte paired with [assetPath] (Leaf Reveal pattern).
-  final String? alphaMatteAssetPath;
-
-  /// CapCut In tab: color + alpha matte → srcOver over the clip.
-  static const catalog = <VideoRevealAnim>[
-    VideoRevealAnim(
-      id: 'fx_01',
-      name: 'Leaf Reveal',
-      assetPath: 'assets/animations/fx_01_leaf_reveal.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_01_leaf_reveal_alpha.mp4',
-      thumbPath: 'assets/animations/fx_01_leaf_reveal_thumb.png',
-      durationSec: 2.0,
-    ),
-    VideoRevealAnim(
-      id: 'fx_02',
-      name: 'Portal Burst',
-      assetPath: 'assets/animations/fx_02_portal_burst.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_02_portal_burst_alpha.mp4',
-      thumbPath: 'assets/animations/fx_02_portal_burst_thumb.jpg',
-      // Black cover outside + transparent hole inside + CapCut-style fire vortex.
-      portalReveal: true,
-      durationSec: 2.4,
-    ),
-    VideoRevealAnim(
-      id: 'fx_03',
-      name: 'Balloon Rise',
-      assetPath: 'assets/animations/fx_03_balloon_rise.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_03_balloon_rise_alpha.mp4',
-      thumbPath: 'assets/animations/fx_03_balloon_rise_thumb.png',
-      // Full-screen balloons → float up → clear.
-      durationSec: 2.2,
-    ),
-    VideoRevealAnim(
-      id: 'fx_04',
-      name: 'Dollar Rain',
-      assetPath: 'assets/animations/fx_04_dollar_rain.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_04_dollar_rain_alpha.mp4',
-      thumbPath: 'assets/animations/fx_04_dollar_rain_thumb.png',
-      // Full-screen dollars → fall down → clear.
-      durationSec: 2.2,
-    ),
-    VideoRevealAnim(
-      id: 'fx_08',
-      name: 'Red Curtain',
-      assetPath: 'assets/animations/fx_08_red_curtain.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_08_red_curtain_alpha.mp4',
-      thumbPath: 'assets/animations/fx_08_red_curtain_thumb.png',
-      // Theatrical red curtains closed → open (cover → clear).
-      durationSec: 2.2,
-    ),
-  ];
-
-  /// CapCut Out tab: play at clip end (clear → cover).
-  static const outCatalog = <VideoRevealAnim>[
-    VideoRevealAnim(
-      id: 'fx_out_01',
-      name: 'Glitch Static',
-      assetPath: 'assets/animations/fx_out_01_glitch_static.mp4',
-      alphaMatteAssetPath:
-          'assets/animations/fx_out_01_glitch_static_alpha.mp4',
-      thumbPath: 'assets/animations/fx_out_01_glitch_static_thumb.png',
-      durationSec: 2.0,
-    ),
-    VideoRevealAnim(
-      id: 'fx_out_02',
-      name: 'Valentine',
-      assetPath: 'assets/animations/fx_out_02_valentine.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_out_02_valentine_alpha.mp4',
-      thumbPath: 'assets/animations/fx_out_02_valentine_thumb.png',
-      durationSec: 2.0,
-    ),
-    VideoRevealAnim(
-      id: 'fx_out_03',
-      name: 'New Year',
-      assetPath: 'assets/animations/fx_out_03_new_year.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_out_03_new_year_alpha.mp4',
-      thumbPath: 'assets/animations/fx_out_03_new_year_thumb.png',
-      durationSec: 2.0,
-    ),
-    VideoRevealAnim(
-      id: 'fx_out_04',
-      name: 'Leaf Cover',
-      assetPath: 'assets/animations/fx_out_04_leaf_cover.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_out_04_leaf_cover_alpha.mp4',
-      thumbPath: 'assets/animations/fx_out_04_leaf_cover_thumb.png',
-      durationSec: 2.0,
-    ),
-    VideoRevealAnim(
-      id: 'fx_out_05',
-      name: 'Ink Splash',
-      assetPath: 'assets/animations/fx_out_05_ink_splash.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_out_05_ink_splash_alpha.mp4',
-      thumbPath: 'assets/animations/fx_out_05_ink_splash_thumb.png',
-      // Clear → ink blotches expand → full cover.
-      durationSec: 2.2,
-    ),
-    VideoRevealAnim(
-      id: 'fx_out_06',
-      name: 'Ember Ash',
-      assetPath: 'assets/animations/fx_out_06_ember_ash.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_out_06_ember_ash_alpha.mp4',
-      thumbPath: 'assets/animations/fx_out_06_ember_ash_thumb.png',
-      // Clear → glowing embers rain → ash cover.
-      durationSec: 2.2,
-    ),
-    VideoRevealAnim(
-      id: 'fx_out_07',
-      name: 'Red Curtain',
-      assetPath: 'assets/animations/fx_out_07_silk_curtain.mp4',
-      alphaMatteAssetPath: 'assets/animations/fx_out_07_silk_curtain_alpha.mp4',
-      thumbPath: 'assets/animations/fx_out_07_silk_curtain_thumb.png',
-      // Clear → theatrical red curtains close (sparkle) → full cover.
-      durationSec: 2.2,
-    ),
-  ];
-
-  static VideoRevealAnim? byId(String? id) {
-    if (id == null) return null;
-    for (final a in catalog) {
-      if (a.id == id) return a;
-    }
-    for (final a in outCatalog) {
-      if (a.id == id) return a;
-    }
-    return null;
-  }
-}
-
 /// CapCut-style video editor chrome with ClipCraft (slideshow) colors.
 class VideoEditorScreen extends StatefulWidget {
   const VideoEditorScreen({super.key, required this.videoPaths});
@@ -474,6 +329,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   final Map<String, Future<List<String>>> _revealFrameJobs = {};
   final Map<String, List<ui.Image>> _revealImages = {};
   final Map<String, Future<List<ui.Image>>> _revealImageJobs = {};
+  /// Asset size fingerprint for decoded images (invalidate after FX rebuild).
+  final Map<String, String> _revealImageCacheKeys = {};
   bool _revealOverlayActive = false;
   String? _activeRevealId;
   int _revealFrameIndex = 0;
@@ -610,13 +467,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   VideoRevealAnim? _revealFor(int index) {
     _ensureTrimSlots();
     if (index < 0 || index >= _clipRevealIds.length) return null;
-    return VideoRevealAnim.byId(_clipRevealIds[index]);
+    return FxCatalogApi.byId(_clipRevealIds[index]);
   }
 
   VideoRevealAnim? _outRevealFor(int index) {
     _ensureTrimSlots();
     if (index < 0 || index >= _clipOutRevealIds.length) return null;
-    return VideoRevealAnim.byId(_clipOutRevealIds[index]);
+    return FxCatalogApi.byId(_clipOutRevealIds[index]);
   }
 
   /// CapCut In duration: user slider, else asset length (clamped to clip).
@@ -901,6 +758,15 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     // Load active clip first — never open a second VideoPlayer on the same file
     // (Oppo/MediaCodec OOM when probe + preview fight for the decoder).
     unawaited(_bootstrapClips());
+    unawaited(_refreshRemoteCatalogs());
+  }
+
+  Future<void> _refreshRemoteCatalogs() async {
+    await Future.wait([
+      FxCatalogApi.refresh(),
+      EffectsCatalogApi.refresh(),
+    ]);
+    if (mounted) setState(() {});
   }
 
   Future<void> _bootstrapClips() async {
@@ -1394,6 +1260,52 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     _syncStripToPlayhead();
   }
 
+  /// Download remote FX (if needed), then prepare preview frames.
+  Future<void> _selectRevealAnim(
+    VideoRevealAnim anim, {
+    required bool isOut,
+  }) async {
+    var resolved = anim;
+    if (anim.isRemote) {
+      setState(() {
+        _animPreviewLoading = true;
+        _animPreviewReady = false;
+      });
+      try {
+        resolved = await FxCatalogApi.ensureLocalFiles(anim);
+      } catch (e, st) {
+        debugPrint('FX download failed (${anim.id}): $e\n$st');
+        if (!mounted) return;
+        setState(() {
+          _animPreviewLoading = false;
+          _animPreviewReady = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not download ${anim.name}')),
+        );
+        return;
+      }
+      if (!mounted) return;
+      // Keep selection id; resolved paths live on the catalog instance after ensure.
+      final sel = _selectedClipIndex;
+      if (sel != null) {
+        // Replace remote stub in catalog lists with resolved paths for later lookups.
+        _cacheResolvedReveal(resolved);
+      }
+    }
+    await _prepareAnimPreview(resolved, isOut: isOut);
+  }
+
+  void _cacheResolvedReveal(VideoRevealAnim resolved) {
+    void replace(List<VideoRevealAnim> list) {
+      final i = list.indexWhere((e) => e.id == resolved.id);
+      if (i >= 0) list[i] = resolved;
+    }
+
+    replace(FxCatalogApi.remoteIn);
+    replace(FxCatalogApi.remoteOut);
+  }
+
   /// CapCut: tap FX thumb → loading on preview → park first frame → play enabled.
   Future<void> _prepareAnimPreview(
     VideoRevealAnim anim, {
@@ -1812,6 +1724,15 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Future<String> _copyRevealAsset(String assetPath, String cacheName) async {
+    // Remote FX already resolved to absolute cache files — use as-is.
+    if (!assetPath.startsWith('assets/')) {
+      final f = File(assetPath);
+      if (await f.exists() && await f.length() > 0) {
+        _revealAssetFiles[assetPath] = f.path;
+        return f.path;
+      }
+      throw StateError('Reveal media missing: $assetPath');
+    }
     final cached = _revealAssetFiles[assetPath];
     if (cached != null && File(cached).existsSync()) return cached;
     final tmp = await getTemporaryDirectory();
@@ -1840,11 +1761,22 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     return [for (final f in files) f.path];
   }
 
+  void _disposeRevealImages(String id) {
+    final images = _revealImages.remove(id);
+    if (images != null) {
+      for (final img in images) {
+        img.dispose();
+      }
+    }
+    _revealImageJobs.remove(id);
+    _revealFrameFiles.remove(id);
+    _revealFrameJobs.remove(id);
+    _revealImageCacheKeys.remove(id);
+  }
+
   /// Decode In-anim frames once. Alpha-matte assets stay RGBA PNGs; legacy
   /// glow assets remain JPEGs for Screen blend.
   Future<List<String>> _ensureRevealFrames(VideoRevealAnim anim) {
-    final hit = _revealFrameFiles[anim.id];
-    if (hit != null && hit.isNotEmpty) return Future.value(hit);
     return _revealFrameJobs.putIfAbsent(anim.id, () async {
       try {
         final path = await _revealFilePath(anim);
@@ -1853,11 +1785,20 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             : await _revealMatteFilePath(anim);
         final tmp = await getTemporaryDirectory();
         // Leaf Reveal pattern: color + alpha → RGBA PNG.
-        // v30: Dollar Rain + Balloon Rise start fully covered from frame 0.
+        // Cache key includes asset byte sizes so rebuilt FX mp4s invalidate
+        // stale extracted frames (VS Code plays new file; app used old PNGs).
         final base = p.basenameWithoutExtension(anim.assetPath);
-        final dir = Directory(
-          p.join(tmp.path, 'vreveal_frames_${anim.id}_${base}_v30_alpha'),
-        );
+        final colorLen = await File(path).length();
+        final matteLen = mattePath == null ? 0 : await File(mattePath).length();
+        final dirName =
+            'vreveal_frames_${anim.id}_${base}_v32_${colorLen}_$matteLen';
+        final hit = _revealFrameFiles[anim.id];
+        if (hit != null &&
+            hit.isNotEmpty &&
+            hit.first.contains(dirName)) {
+          return hit;
+        }
+        final dir = Directory(p.join(tmp.path, dirName));
         if (await dir.exists()) {
           final existing = await _listRevealFrames(dir, exts: {'.png'});
           if (existing.length >= 4) {
@@ -1868,19 +1809,33 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             await dir.delete(recursive: true);
           } catch (_) {}
         }
+        // Drop older versioned frame folders for this anim (ignore errors).
+        try {
+          await for (final e in Directory(tmp.path).list()) {
+            if (e is! Directory) continue;
+            final name = p.basename(e.path);
+            if (name.startsWith('vreveal_frames_${anim.id}_') &&
+                e.path != dir.path) {
+              try {
+                await e.delete(recursive: true);
+              } catch (_) {}
+            }
+          }
+        } catch (_) {}
         await dir.create(recursive: true);
         final pattern = p.join(dir.path, 'r_%04d.png');
         await _runFfmpegJob(() async {
           if (mattePath == null) {
             throw Exception('${anim.id} missing alpha matte asset');
           }
+          // vsync cfr + genpts keeps frame pacing aligned with durationSec.
           final session = await FFmpegKit.execute(
             '-y -i "$path" -i "$mattePath" '
             '-filter_complex "'
-            '[0:v]fps=24,scale=540:-2,setsar=1,format=rgb24[fg];'
-            '[1:v]fps=24,scale=540:-2,setsar=1,format=gray[matte];'
+            '[0:v]fps=24,scale=540:-2,setsar=1,format=rgb24,setpts=PTS-STARTPTS[fg];'
+            '[1:v]fps=24,scale=540:-2,setsar=1,format=gray,setpts=PTS-STARTPTS[matte];'
             '[fg][matte]alphamerge,format=rgba[out]" '
-            '-map "[out]" -vsync 0 "$pattern"',
+            '-map "[out]" -vsync cfr "$pattern"',
           );
           final code = await session.getReturnCode();
           if (!ReturnCode.isSuccess(code)) {
@@ -1900,21 +1855,35 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   /// Decode FX frames into GPU-ready images once (fixes blink from Image.file).
-  Future<List<ui.Image>> _ensureRevealImages(VideoRevealAnim anim) {
+  Future<List<ui.Image>> _ensureRevealImages(VideoRevealAnim anim) async {
+    final path = await _revealFilePath(anim);
+    final mattePath = anim.alphaMatteAssetPath == null
+        ? null
+        : await _revealMatteFilePath(anim);
+    final colorLen = await File(path).length();
+    final matteLen = mattePath == null ? 0 : await File(mattePath).length();
+    final cacheKey = '${colorLen}_$matteLen';
     final hit = _revealImages[anim.id];
-    if (hit != null && hit.isNotEmpty) return Future.value(hit);
+    if (hit != null &&
+        hit.isNotEmpty &&
+        _revealImageCacheKeys[anim.id] == cacheKey) {
+      return hit;
+    }
+    if (hit != null) _disposeRevealImages(anim.id);
+
     return _revealImageJobs.putIfAbsent(anim.id, () async {
       try {
         final files = await _ensureRevealFrames(anim);
         final decoded = <ui.Image>[];
-        for (final path in files) {
-          final bytes = await File(path).readAsBytes();
+        for (final filePath in files) {
+          final bytes = await File(filePath).readAsBytes();
           final codec = await ui.instantiateImageCodec(bytes);
           final frame = await codec.getNextFrame();
           decoded.add(frame.image);
         }
         if (decoded.isEmpty) throw Exception('In-anim decode empty');
         _revealImages[anim.id] = decoded;
+        _revealImageCacheKeys[anim.id] = cacheKey;
         return decoded;
       } catch (e) {
         _revealImageJobs.remove(anim.id);
@@ -2001,10 +1970,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       return;
     }
 
-    final idx = (local / dur * images.length).floor().clamp(
-      0,
-      images.length - 1,
-    );
+    final t = (local / dur).clamp(0.0, 1.0);
+    // Map onto last frame index so end lands on final clear frame.
+    final idx = images.length <= 1
+        ? 0
+        : (t * (images.length - 1)).round().clamp(0, images.length - 1);
     final wasActive = _revealOverlayActive && _activeRevealId == reveal.id;
     _activeRevealId = reveal.id;
     _revealOverlayActive = true;
@@ -2034,10 +2004,20 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       }
       _activeRevealId = anim.id;
       _revealOverlayActive = true;
-      _revealFrameIndex = 0;
-      _revealFrameTick.value = 0;
-      _syncRevealOverlayFromMain();
-      if (mounted) setState(() {});
+      if (seekMainToStart && seekToSec == null) {
+        // Keep frame 0 — don't sync yet; seek position can lag and jump the
+        // curtain to a mid-open frame (looks like a slam after play starts).
+        _revealFrameIndex = 0;
+        _revealFrameTick.value = 0;
+        if (mounted) {
+          setState(() {
+            _position = main.value.position;
+          });
+        }
+      } else {
+        _syncRevealOverlayFromMain();
+        if (mounted) setState(() {});
+      }
     } catch (e, st) {
       debugPrint('Reveal overlay failed (${anim.id}): $e\n$st');
       _stopRevealOverlay();
@@ -4052,8 +4032,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               ? (sel < _clipOutRevealIds.length ? _clipOutRevealIds[sel] : null)
               : (sel < _clipRevealIds.length ? _clipRevealIds[sel] : null));
     final options = isOut
-        ? VideoRevealAnim.outCatalog
-        : VideoRevealAnim.catalog;
+        ? FxCatalogApi.outCatalog
+        : FxCatalogApi.inCatalog;
 
     // Fills green area (filmstrip + clip tools). Playback bar stays fixed above.
     final sheetH = (_timelinePanelH - _timelineHeaderH) + rs.h(72);
@@ -4089,23 +4069,30 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         _animPhase = phase;
                         _revealDurDrag = null;
                       });
+                      // In / Out catalogs are separate Firestore collections.
+                      final isOut = phase == _VideoAnimPhase.outAnimation;
+                      unawaited(
+                        (isOut
+                                ? FxCatalogApi.refreshOut()
+                                : FxCatalogApi.refreshIn())
+                            .then((_) {
+                          if (mounted) setState(() {});
+                        }),
+                      );
                       // Re-prepare existing selection on the new tab (if any).
                       final sel = _selectedClipIndex;
                       if (sel == null) return;
-                      final id = phase == _VideoAnimPhase.outAnimation
+                      final id = isOut
                           ? (sel < _clipOutRevealIds.length
                                 ? _clipOutRevealIds[sel]
                                 : null)
                           : (sel < _clipRevealIds.length
                                 ? _clipRevealIds[sel]
                                 : null);
-                      final anim = VideoRevealAnim.byId(id);
+                      final anim = FxCatalogApi.byId(id);
                       if (anim != null) {
                         unawaited(
-                          _prepareAnimPreview(
-                            anim,
-                            isOut: phase == _VideoAnimPhase.outAnimation,
-                          ),
+                          _selectRevealAnim(anim, isOut: isOut),
                         );
                       }
                     },
@@ -4220,16 +4207,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         _clipRevealDurSec[sel] = anim.durationSec;
                       }
                     });
-                    // Loading on preview → ready → user presses play for FX-only.
-                    Future<void> prepare() async {
-                      await _prepareAnimPreview(anim, isOut: isOut);
+                    Future<void> run() async {
+                      if (_activeIndex != sel) await _loadClip(sel);
+                      if (!mounted) return;
+                      await _selectRevealAnim(anim, isOut: isOut);
                     }
 
-                    if (_activeIndex != sel) {
-                      unawaited(_loadClip(sel).then((_) => prepare()));
-                    } else {
-                      unawaited(prepare());
-                    }
+                    unawaited(run());
                   },
                   child: SizedBox(
                     width: 78,
@@ -4248,15 +4232,27 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                               borderRadius: BorderRadius.circular(4),
                               child: ColoredBox(
                                 color: Colors.black,
-                                child: Image.asset(
-                                  anim.thumbPath,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => const Center(
-                                    child: Icon(
-                                      Icons.movie_filter_rounded,
-                                      color: Colors.white54,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    MediaThumb(
+                                      path: anim.thumbPath.isNotEmpty
+                                          ? anim.thumbPath
+                                          : (anim.remoteThumbUrl ?? ''),
                                     ),
-                                  ),
+                                    if (anim.isRemote)
+                                      const Align(
+                                        alignment: Alignment.bottomRight,
+                                        child: Padding(
+                                          padding: EdgeInsets.all(3),
+                                          child: Icon(
+                                            Icons.cloud_download_outlined,
+                                            size: 14,
+                                            color: Colors.white70,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -4745,11 +4741,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           _animPhase = _VideoAnimPhase.inAnimation;
           _tool = null;
         });
+        unawaited(FxCatalogApi.refresh().then((_) {
+          if (mounted) setState(() {});
+        }));
         // If clip already has an In FX, prepare it (loading → ready play).
         if (sel < _clipRevealIds.length) {
-          final existing = VideoRevealAnim.byId(_clipRevealIds[sel]);
+          final existing = FxCatalogApi.byId(_clipRevealIds[sel]);
           if (existing != null) {
-            unawaited(_prepareAnimPreview(existing, isOut: false));
+            unawaited(_selectRevealAnim(existing, isOut: false));
           }
         }
       case _ClipEditTool.delete:
@@ -5604,12 +5603,15 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         _finishEffectsPicker();
       },
       onSelect: (effect) {
+        // Sheet already downloads remote effects before calling onSelect.
         setState(() {
           _overlayEffect = effect;
           if (effect != null) {
             _effectPreviewLoading = true;
             _effectStartSec = 0;
             _effectEndSec = null;
+          } else {
+            _effectPreviewLoading = false;
           }
         });
       },
@@ -6150,12 +6152,13 @@ class _VideoEffectTimelineLaneState extends State<_VideoEffectTimelineLane> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(3),
-                    child: Image.asset(
-                      effect.thumbPath,
+                    child: MediaThumb(
+                      path: effect.thumbPath.isNotEmpty
+                          ? effect.thumbPath
+                          : (effect.remoteThumbUrl ?? ''),
                       width: 22,
                       height: 22,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const ColoredBox(
+                      error: const ColoredBox(
                         color: Colors.black26,
                         child: SizedBox(width: 22, height: 22),
                       ),

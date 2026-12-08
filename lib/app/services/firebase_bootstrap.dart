@@ -42,24 +42,30 @@ class FirebaseBootstrap {
         return;
       }
       await Firebase.initializeApp(options: options);
-
-      FlutterError.onError =
-          FirebaseCrashlytics.instance.recordFlutterFatalError;
-      PlatformDispatcher.instance.onError = (error, stack) {
-        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-        return true;
-      };
-
-      await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
-        !kDebugMode,
-      );
-
-      await _initLocalNotifications();
-
-      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-      await _configureMessaging();
-
+      // Core Firebase ready for Firestore catalogs even if messaging fails.
       _ready = true;
+
+      try {
+        FlutterError.onError =
+            FirebaseCrashlytics.instance.recordFlutterFatalError;
+        PlatformDispatcher.instance.onError = (error, stack) {
+          FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+          return true;
+        };
+
+        await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
+          !kDebugMode,
+        );
+
+        await _initLocalNotifications();
+
+        FirebaseMessaging.onBackgroundMessage(
+          firebaseMessagingBackgroundHandler,
+        );
+        await _configureMessaging();
+      } catch (e, st) {
+        debugPrint('FirebaseBootstrap extras failed: $e\n$st');
+      }
     } catch (e, st) {
       debugPrint('FirebaseBootstrap.init failed: $e\n$st');
     }

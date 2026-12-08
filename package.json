@@ -1,0 +1,28 @@
+{
+  "name": "clipcraft-slideshow-flutter",
+  "version": "1.0.0",
+  "description": "A new Flutter project.",
+  "main": "index.js",
+  "directories": {
+    "lib": "lib",
+    "test": "test"
+  },
+  "scripts": {
+    "deploy:hosting": "firebase deploy --only hosting",
+    "firebase:login": "firebase login"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sajedurrahaman/slideshow-photo-video-maker.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/sajedurrahaman/slideshow-photo-video-maker/issues"
+  },
+  "homepage": "https://github.com/sajedurrahaman/slideshow-photo-video-maker#readme",
+  "devDependencies": {
+    "firebase-tools": "^15.38.1"
+  }
+}

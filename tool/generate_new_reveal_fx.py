@@ -714,7 +714,7 @@ def gen_ember_ash() -> None:
 
 
 def gen_silk_curtain() -> None:
-    stem = "fx_out_07_silk_curtain"
+    stem = "fx_out_06_silk_curtain"
     log(f"=== {stem} (Out) ===")
     color_dir, alpha_dir = prepare_dirs(stem)
     rng = random.Random(19)

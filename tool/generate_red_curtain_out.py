@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild fx_out_07 from CapCut-style effect_23_red_curtain.mp4.
+"""Rebuild fx_out_06 from CapCut-style effect_23_red_curtain.mp4.
 
 Reference is landscape 5s (closed → open → closed).
 Out FX needs portrait open → close (~2.2s) with color + alpha matte.
@@ -128,7 +128,7 @@ def build() -> None:
             cover = float((a > 40).mean())
             log(f"frame {fi + 1}/{N_FRAMES} src={src_i} cover={cover:.3f}")
 
-    stem = "fx_out_07_silk_curtain"
+    stem = "fx_out_06_silk_curtain"
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     common = [
         "-c:v",
