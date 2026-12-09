@@ -93,16 +93,18 @@ class EffectsCatalogApi {
     if (videoUrl == null || videoUrl.isEmpty) {
       throw Exception('Remote effect ${effect.id} missing videoUrl');
     }
+    final vTag = _urlTag(videoUrl);
     final video = await RemoteMediaCache.ensureDownloaded(
-      key: '${effect.id}_video',
+      key: '${effect.id}_video$vTag',
       url: videoUrl,
       ext: _ext(videoUrl) ?? 'webm',
     );
     var thumbPath = effect.thumbPath;
     final thumbUrl = effect.remoteThumbUrl;
     if (thumbUrl != null && thumbUrl.isNotEmpty) {
+      final tTag = _urlTag(thumbUrl);
       final thumb = await RemoteMediaCache.ensureDownloaded(
-        key: '${effect.id}_thumb',
+        key: '${effect.id}_thumb$tTag',
         url: thumbUrl,
         ext: _ext(thumbUrl) ?? 'jpg',
       );
@@ -112,6 +114,12 @@ class EffectsCatalogApi {
       assetPath: video.path,
       thumbPath: thumbPath,
     );
+  }
+
+  static String _urlTag(String url) {
+    final q = Uri.tryParse(url)?.queryParameters['v'];
+    if (q == null || q.isEmpty) return '';
+    return '_v$q';
   }
 
   static String? _ext(String url) {

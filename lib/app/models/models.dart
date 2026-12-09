@@ -266,13 +266,21 @@ class OverlayEffect {
 
   bool get isBundledAsset => !isRemote && assetPath.startsWith('assets/');
 
-  /// Soft-glow effects (Snow, Fireflies) use screen blending so their
-  /// feathered edges never show a dark halo over bright video clips.
-  bool get usesGlowScreenBlend =>
-      id == 'effect_07' ||
-      id == 'effect_08' ||
-      id == 'effect_09' ||
-      id == 'effect_10';
+  /// Soft-glow / Atmosphere effects use screen blending so their feathered
+  /// edges never show a dark halo over bright video clips.
+  bool get usesGlowScreenBlend => const {
+        'effect_07',
+        'effect_08',
+        'effect_09',
+        'effect_10',
+        'effect_21',
+        'effect_22',
+        'effect_23',
+        'effect_24',
+        'effect_25',
+        'effect_26',
+        'effect_27',
+      }.contains(id);
 
   OverlayEffect copyWithResolved({
     required String assetPath,

@@ -71,12 +71,13 @@ class EffectOverlayService {
     int height,
   ) async {
     final tmp = await getTemporaryDirectory();
-    // v10_webm (v11_glow for Snow & Fireflies): Single-file WebM VP9 → RGBA PNGs.
+    // v10_webm (v11_glow for Snow, Fireflies, Atmosphere): Single-file WebM VP9 → RGBA PNGs.
     final tag = effect.usesGlowScreenBlend ? 'v11_glow' : 'v10_webm';
+    final srcBase = p.basenameWithoutExtension(effect.assetPath);
     final outputDir = Directory(
       p.join(
         tmp.path,
-        'clipcraft_effect_frames_${effect.id}_${width}x${height}_$tag',
+        'clipcraft_effect_frames_${effect.id}_${srcBase}_${width}x${height}_$tag',
       ),
     );
     if (await outputDir.exists()) {
