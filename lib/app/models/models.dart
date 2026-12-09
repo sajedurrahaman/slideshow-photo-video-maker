@@ -269,6 +269,7 @@ class OverlayEffect {
   /// Soft-glow / Atmosphere effects use screen blending so their feathered
   /// edges never show a dark halo over bright video clips.
   bool get usesGlowScreenBlend => const {
+        'effect_01',
         'effect_07',
         'effect_08',
         'effect_09',
@@ -299,7 +300,14 @@ class OverlayEffect {
   }
 
   /// Local effects kept in the app bundle as offline fallback.
-  static const localFallback = <OverlayEffect>[effect02, effect04];
+  static const localFallback = <OverlayEffect>[effect01, effect02, effect04];
+
+  static const effect01 = OverlayEffect(
+    id: 'effect_01',
+    name: 'Sakura',
+    assetPath: 'assets/effects/effect_01_sakura_v2.webm',
+    thumbPath: 'assets/effects/effect_01_sakura_v2_thumb.jpg',
+  );
 
   static const effect02 = OverlayEffect(
     id: 'effect_02',
