@@ -5112,7 +5112,11 @@ class _LiveEffectOverlayLayerState extends State<_LiveEffectOverlayLayer> {
     final image = _frames[_frameIndex.clamp(0, _frames.length - 1)];
     return IgnorePointer(
       child: CustomPaint(
-        painter: _ScreenEffectPainter(image: image, blend: widget.effect.blend),
+        painter: _ScreenEffectPainter(
+          image: image,
+          blend: widget.effect.blend,
+          useScreenBlend: widget.effect.usesGlowScreenBlend,
+        ),
         child: const SizedBox.expand(),
       ),
     );
@@ -5120,17 +5124,20 @@ class _LiveEffectOverlayLayerState extends State<_LiveEffectOverlayLayer> {
 }
 
 class _ScreenEffectPainter extends CustomPainter {
-  _ScreenEffectPainter({required this.image, required this.blend});
+  _ScreenEffectPainter({
+    required this.image,
+    required this.blend,
+    this.useScreenBlend = false,
+  });
 
   final ui.Image image;
   final OverlayBlendMode blend;
+  final bool useScreenBlend;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    if (blend == OverlayBlendMode.chromaGreen) {
-      // Soft fallback: screen still removes most keyed greens poorly;
-      // prefer screen for black-bg packs (current assets).
+    if (blend == OverlayBlendMode.chromaGreen || useScreenBlend) {
       paintImage(
         canvas: canvas,
         rect: rect,
@@ -5153,7 +5160,9 @@ class _ScreenEffectPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ScreenEffectPainter oldDelegate) =>
-      oldDelegate.image != image || oldDelegate.blend != blend;
+      oldDelegate.image != image ||
+      oldDelegate.blend != blend ||
+      oldDelegate.useScreenBlend != useScreenBlend;
 }
 
 enum _MusicSourceTab { myMusic, local }

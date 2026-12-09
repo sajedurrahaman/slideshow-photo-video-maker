@@ -266,6 +266,14 @@ class OverlayEffect {
 
   bool get isBundledAsset => !isRemote && assetPath.startsWith('assets/');
 
+  /// Soft-glow effects (Snow, Fireflies) use screen blending so their
+  /// feathered edges never show a dark halo over bright video clips.
+  bool get usesGlowScreenBlend =>
+      id == 'effect_07' ||
+      id == 'effect_08' ||
+      id == 'effect_09' ||
+      id == 'effect_10';
+
   OverlayEffect copyWithResolved({
     required String assetPath,
     required String thumbPath,
@@ -283,10 +291,7 @@ class OverlayEffect {
   }
 
   /// Local effects kept in the app bundle as offline fallback.
-  static const localFallback = <OverlayEffect>[
-    effect02,
-    effect04,
-  ];
+  static const localFallback = <OverlayEffect>[effect02, effect04];
 
   static const effect02 = OverlayEffect(
     id: 'effect_02',
@@ -485,12 +490,36 @@ class MusicTrack {
 
   /// Built-in Popular tracks shown in the editor music sheet and Library.
   static const popular = <MusicTrack>[
-    MusicTrack(path: 'assets/music/songs_1.mp3', title: 'Popular Beat', isAsset: true),
-    MusicTrack(path: 'assets/music/songs_2.mp3', title: 'Soft Piano', isAsset: true),
-    MusicTrack(path: 'assets/music/songs_3.mp3', title: 'Upbeat Pop', isAsset: true),
-    MusicTrack(path: 'assets/music/songs_4.mp3', title: 'Chill Wave', isAsset: true),
-    MusicTrack(path: 'assets/music/songs_5.mp3', title: 'Cinematic', isAsset: true),
-    MusicTrack(path: 'assets/music/songs_6.mp3', title: 'Happy Day', isAsset: true),
+    MusicTrack(
+      path: 'assets/music/songs_1.mp3',
+      title: 'Popular Beat',
+      isAsset: true,
+    ),
+    MusicTrack(
+      path: 'assets/music/songs_2.mp3',
+      title: 'Soft Piano',
+      isAsset: true,
+    ),
+    MusicTrack(
+      path: 'assets/music/songs_3.mp3',
+      title: 'Upbeat Pop',
+      isAsset: true,
+    ),
+    MusicTrack(
+      path: 'assets/music/songs_4.mp3',
+      title: 'Chill Wave',
+      isAsset: true,
+    ),
+    MusicTrack(
+      path: 'assets/music/songs_5.mp3',
+      title: 'Cinematic',
+      isAsset: true,
+    ),
+    MusicTrack(
+      path: 'assets/music/songs_6.mp3',
+      title: 'Happy Day',
+      isAsset: true,
+    ),
   ];
 }
 
@@ -699,6 +728,7 @@ class SlideOverlay {
   final double curve;
   final int? strokeColorArgb;
   final double strokeWidth;
+
   /// Outer outline color (Double row). Applied on top of [strokeColorArgb].
   final int? strokeDoubleColorArgb;
   final int? bgColorArgb;
@@ -815,8 +845,7 @@ class SlideOverlay {
           ? this.strokeColorArgb
           : strokeColorArgb as int?,
       strokeWidth: strokeWidth ?? this.strokeWidth,
-      strokeDoubleColorArgb:
-          identical(strokeDoubleColorArgb, slideOverlayUnset)
+      strokeDoubleColorArgb: identical(strokeDoubleColorArgb, slideOverlayUnset)
           ? this.strokeDoubleColorArgb
           : strokeDoubleColorArgb as int?,
       bgColorArgb: identical(bgColorArgb, slideOverlayUnset)

@@ -7117,6 +7117,7 @@ class _VideoLiveEffectOverlayState extends State<_VideoLiveEffectOverlay> {
         painter: _VideoScreenEffectPainter(
           image: image,
           blend: widget.effect.blend,
+          useScreenBlend: widget.effect.usesGlowScreenBlend,
         ),
         child: const SizedBox.expand(),
       ),
@@ -7125,10 +7126,15 @@ class _VideoLiveEffectOverlayState extends State<_VideoLiveEffectOverlay> {
 }
 
 class _VideoScreenEffectPainter extends CustomPainter {
-  _VideoScreenEffectPainter({required this.image, required this.blend});
+  _VideoScreenEffectPainter({
+    required this.image,
+    required this.blend,
+    this.useScreenBlend = false,
+  });
 
   final ui.Image image;
   final OverlayBlendMode blend;
+  final bool useScreenBlend;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -7137,12 +7143,14 @@ class _VideoScreenEffectPainter extends CustomPainter {
       rect: Offset.zero & size,
       image: image,
       fit: BoxFit.cover,
-      blendMode: BlendMode.srcOver,
+      blendMode: useScreenBlend ? BlendMode.screen : BlendMode.srcOver,
       filterQuality: FilterQuality.high,
     );
   }
 
   @override
   bool shouldRepaint(covariant _VideoScreenEffectPainter oldDelegate) =>
-      oldDelegate.image != image || oldDelegate.blend != blend;
+      oldDelegate.image != image ||
+      oldDelegate.blend != blend ||
+      oldDelegate.useScreenBlend != useScreenBlend;
 }

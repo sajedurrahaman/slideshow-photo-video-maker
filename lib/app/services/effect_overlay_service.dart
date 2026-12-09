@@ -24,10 +24,7 @@ class EffectOverlayService {
     final longest = math.max(w, h);
     if (longest <= maxSide) return (w, h);
     final scale = maxSide / longest;
-    return (
-      math.max(2, (w * scale).round()),
-      math.max(2, (h * scale).round()),
-    );
+    return (math.max(2, (w * scale).round()), math.max(2, (h * scale).round()));
   }
 
   /// Resolves a bundled asset path or an already-downloaded absolute file path.
@@ -74,11 +71,12 @@ class EffectOverlayService {
     int height,
   ) async {
     final tmp = await getTemporaryDirectory();
-    // v10_webm: Single-file WebM VP9 with embedded alpha → RGBA PNGs.
+    // v10_webm (v11_glow for Snow & Fireflies): Single-file WebM VP9 → RGBA PNGs.
+    final tag = effect.usesGlowScreenBlend ? 'v11_glow' : 'v10_webm';
     final outputDir = Directory(
       p.join(
         tmp.path,
-        'clipcraft_effect_frames_${effect.id}_${width}x${height}_v10_webm',
+        'clipcraft_effect_frames_${effect.id}_${width}x${height}_$tag',
       ),
     );
     if (await outputDir.exists()) {
@@ -105,7 +103,10 @@ class EffectOverlayService {
       // Native vp9 decoder (used when libvpx-vp9 isn't bundled) drops alpha,
       // leaving a solid black background — key black to transparent so the
       // underlying video clip remains visible under BlendMode.srcOver.
-      final fallbackVf = '$baseVf,colorkey=0x000000:0.08:0.10';
+      // Soft-glow effects (Snow, Fireflies) use a wider key + blend to strip
+      // dark outer halos completely.
+      final keyArgs = effect.usesGlowScreenBlend ? '0.14:0.16' : '0.08:0.10';
+      final fallbackVf = '$baseVf,colorkey=0x000000:$keyArgs';
       session = await FFmpegKit.execute(
         '-y -i "${_escape(source)}" '
         '-vf "$fallbackVf" -start_number 1 "${_escape(pattern)}"',
