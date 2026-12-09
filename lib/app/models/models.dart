@@ -271,6 +271,7 @@ class OverlayEffect {
   bool get usesGlowScreenBlend => const {
         'effect_01',
         'effect_03',
+        'effect_05',
         'effect_07',
         'effect_08',
         'effect_09',
@@ -305,6 +306,7 @@ class OverlayEffect {
     effect02,
     effect03,
     effect04,
+    effect05,
   ];
 
   static const effect01 = OverlayEffect(
@@ -333,6 +335,13 @@ class OverlayEffect {
     name: 'Butterflies',
     assetPath: 'assets/effects/effect_04_butterflies_v2.webm',
     thumbPath: 'assets/effects/effect_04_butterflies_v2_thumb.jpg',
+  );
+
+  static const effect05 = OverlayEffect(
+    id: 'effect_05',
+    name: 'Clover Glow',
+    assetPath: 'assets/effects/effect_05_clover_frame_v3.webm',
+    thumbPath: 'assets/effects/effect_05_clover_frame_v3_thumb.jpg',
   );
 
   /// Bundled offline list only (01–05). Extra effects come from Firestore.
