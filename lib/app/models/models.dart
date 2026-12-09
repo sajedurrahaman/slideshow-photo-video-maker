@@ -270,13 +270,13 @@ class OverlayEffect {
   /// edges never show a dark halo over bright video clips.
   bool get usesGlowScreenBlend => const {
         'effect_01',
+        'effect_03',
         'effect_07',
         'effect_08',
         'effect_09',
         'effect_10',
         'effect_21',
         'effect_22',
-        'effect_23',
         'effect_24',
         'effect_25',
         'effect_26',
@@ -300,7 +300,12 @@ class OverlayEffect {
   }
 
   /// Local effects kept in the app bundle as offline fallback.
-  static const localFallback = <OverlayEffect>[effect01, effect02, effect04];
+  static const localFallback = <OverlayEffect>[
+    effect01,
+    effect02,
+    effect03,
+    effect04,
+  ];
 
   static const effect01 = OverlayEffect(
     id: 'effect_01',
@@ -316,11 +321,18 @@ class OverlayEffect {
     thumbPath: 'assets/effects/effect_02_thumb.jpg',
   );
 
+  static const effect03 = OverlayEffect(
+    id: 'effect_03',
+    name: 'Glitter Hearts',
+    assetPath: 'assets/effects/effect_03_heart_blast_v4.webm',
+    thumbPath: 'assets/effects/effect_03_heart_blast_v4_thumb.jpg',
+  );
+
   static const effect04 = OverlayEffect(
     id: 'effect_04',
     name: 'Butterflies',
-    assetPath: 'assets/effects/effect_04.webm',
-    thumbPath: 'assets/effects/effect_04_thumb.jpg',
+    assetPath: 'assets/effects/effect_04_butterflies_v2.webm',
+    thumbPath: 'assets/effects/effect_04_butterflies_v2_thumb.jpg',
   );
 
   /// Bundled offline list only (01–05). Extra effects come from Firestore.
