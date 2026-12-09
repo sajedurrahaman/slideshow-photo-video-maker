@@ -14,7 +14,8 @@ import '../models/models.dart';
 class EffectOverlayService {
   EffectOverlayService._();
 
-  static const previewFps = 12;
+  /// Balanced: clearer than 12fps JPEG-720 stretch, lighter than 18fps PNG-1080.
+  static const previewFps = 15;
 
   static final Map<String, Future<List<File>>> _frameJobs = {};
   static final Map<String, Future<String>> _assetCopies = {};
@@ -73,10 +74,11 @@ class EffectOverlayService {
     int height,
   ) async {
     final tmp = await getTemporaryDirectory();
+    // v10_webm: Single-file WebM VP9 with embedded alpha → RGBA PNGs.
     final outputDir = Directory(
       p.join(
         tmp.path,
-        'clipcraft_effect_frames_${effect.id}_${width}x${height}_v3',
+        'clipcraft_effect_frames_${effect.id}_${width}x${height}_v10_webm',
       ),
     );
     if (await outputDir.exists()) {
@@ -87,13 +89,29 @@ class EffectOverlayService {
     await outputDir.create(recursive: true);
 
     final source = await assetFilePath(effect.assetPath);
-    final pattern = p.join(outputDir.path, 'effect_%05d.jpg');
-    final command =
+    final pattern = p.join(outputDir.path, 'effect_%05d.png');
+    final baseVf =
+        'fps=$previewFps,'
+        'scale=$width:$height:force_original_aspect_ratio=increase:flags=lanczos,'
+        'crop=$width:$height,setsar=1,format=rgba';
+
+    // Prefer libvpx-vp9 decoder so VP9 alpha channel (yuva420p) is preserved.
+    var session = await FFmpegKit.execute(
+      '-y -c:v libvpx-vp9 -i "${_escape(source)}" '
+      '-vf "$baseVf" -start_number 1 "${_escape(pattern)}"',
+    );
+    var returnCode = await session.getReturnCode();
+    if (!ReturnCode.isSuccess(returnCode)) {
+      // Native vp9 decoder (used when libvpx-vp9 isn't bundled) drops alpha,
+      // leaving a solid black background — key black to transparent so the
+      // underlying video clip remains visible under BlendMode.srcOver.
+      final fallbackVf = '$baseVf,colorkey=0x000000:0.08:0.10';
+      session = await FFmpegKit.execute(
         '-y -i "${_escape(source)}" '
-        '-vf "fps=$previewFps,scale=$width:$height:flags=lanczos,setsar=1" '
-        '-q:v 2 -start_number 1 "${_escape(pattern)}"';
-    final session = await FFmpegKit.execute(command);
-    final returnCode = await session.getReturnCode();
+        '-vf "$fallbackVf" -start_number 1 "${_escape(pattern)}"',
+      );
+      returnCode = await session.getReturnCode();
+    }
     if (!ReturnCode.isSuccess(returnCode)) {
       final logs = await session.getAllLogsAsString();
       throw Exception('Could not prepare effect preview frames: $logs');
@@ -107,7 +125,11 @@ class EffectOverlayService {
   static Future<List<File>> _listFrames(Directory dir) async {
     final frames = <File>[];
     await for (final entity in dir.list()) {
-      if (entity is File && entity.path.endsWith('.jpg')) frames.add(entity);
+      if (entity is! File) continue;
+      final lower = entity.path.toLowerCase();
+      if (lower.endsWith('.png') || lower.endsWith('.jpg')) {
+        frames.add(entity);
+      }
     }
     frames.sort((a, b) => a.path.compareTo(b.path));
     return frames;
@@ -141,12 +163,28 @@ class EffectOverlayService {
             interpolation: img.Interpolation.linear,
           );
     final result = base.clone();
+    final hasAlpha = overlay.numChannels >= 4;
     for (var y = 0; y < base.height; y++) {
       for (var x = 0; x < base.width; x++) {
         final src = overlay.getPixel(x, y);
         final sr = src.r.toInt();
         final sg = src.g.toInt();
         final sb = src.b.toInt();
+        if (hasAlpha) {
+          final sa = src.a.toInt();
+          if (sa < 4) continue;
+          final a = sa / 255.0;
+          final dst = base.getPixel(x, y);
+          result.setPixelRgba(
+            x,
+            y,
+            _mix(dst.r.toInt(), sr, a),
+            _mix(dst.g.toInt(), sg, a),
+            _mix(dst.b.toInt(), sb, a),
+            255,
+          );
+          continue;
+        }
         // Skip dark FX plate — keeps photo clean with no reddish haze.
         final peak = sr > sg ? (sr > sb ? sr : sb) : (sg > sb ? sg : sb);
         if (peak < 28) continue;

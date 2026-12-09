@@ -1,7 +1,7 @@
 # Firestore documents (copy into Console)
 
 > **Status (2026-12-08):** Seeded into project `clipcraft-image-slider-maker`
-> — `fx_in` (`fx_06`–`fx_11`), `fx_out` (`fx_out_06`), `effects` (`effect_06`–`effect_10`).
+> — `fx_in` (`fx_06`–`fx_11`), `fx_out` (`fx_out_06`), `effects` (`effect_06`–`effect_20`).
 > You do **not** need to type these by hand unless you want to edit/add more.
 
 Hosting base URL (after deploy):
@@ -132,6 +132,106 @@ If deploy uses a custom domain, replace the base.
 | thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_10_thumb.jpg |
 | blend | string | screen |
 | order | number | 10 |
+| enabled | boolean | true |
+
+### Document ID: `effect_11`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Confetti |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_11.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_11_thumb.jpg |
+| blend | string | screen |
+| order | number | 11 |
+| enabled | boolean | true |
+
+### Document ID: `effect_12`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Sakura |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_12.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_12_thumb.jpg |
+| blend | string | screen |
+| order | number | 12 |
+| enabled | boolean | true |
+
+### Document ID: `effect_13`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Love Hearts |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_13.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_13_thumb.jpg |
+| blend | string | screen |
+| order | number | 13 |
+| enabled | boolean | true |
+
+### Document ID: `effect_14`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Gems |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_14.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_14_thumb.jpg |
+| blend | string | screen |
+| order | number | 14 |
+| enabled | boolean | true |
+
+### Document ID: `effect_15`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Coins |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_15.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_15_thumb.jpg |
+| blend | string | screen |
+| order | number | 15 |
+| enabled | boolean | true |
+
+### Document ID: `effect_16`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Rainbow Stars |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_16.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_16_thumb.jpg |
+| blend | string | screen |
+| order | number | 16 |
+| enabled | boolean | true |
+
+### Document ID: `effect_17`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Autumn Leaves |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_17.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_17_thumb.jpg |
+| blend | string | screen |
+| order | number | 17 |
+| enabled | boolean | true |
+
+### Document ID: `effect_18`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Soft Petals |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_18.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_18_thumb.jpg |
+| blend | string | screen |
+| order | number | 18 |
+| enabled | boolean | true |
+
+### Document ID: `effect_19`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Music Notes |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_19.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_19_thumb.jpg |
+| blend | string | screen |
+| order | number | 19 |
+| enabled | boolean | true |
+
+### Document ID: `effect_20`
+| Field | Type | Value |
+|-------|------|-------|
+| name | string | Clovers |
+| videoUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_20.mp4 |
+| thumbUrl | string | https://clipcraft-image-slider-maker.web.app/effects/effect_20_thumb.jpg |
+| blend | string | screen |
+| order | number | 20 |
 | enabled | boolean | true |
 
 ---

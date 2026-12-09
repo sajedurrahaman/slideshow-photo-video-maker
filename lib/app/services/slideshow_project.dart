@@ -3289,7 +3289,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       List<File> effectFrameFiles = const [];
       final OverlayBlendMode? exportBlend = exportEffect?.blend;
       if (exportEffect != null) {
-        final (ew, eh) = EffectOverlayService.cappedSize(w, h, maxSide: 360);
+        final (ew, eh) = EffectOverlayService.cappedSize(w, h, maxSide: 720);
         effectFrameFiles = await EffectOverlayService.previewFrames(
           effect: exportEffect,
           width: ew,

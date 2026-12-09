@@ -96,7 +96,7 @@ class EffectsCatalogApi {
     final video = await RemoteMediaCache.ensureDownloaded(
       key: '${effect.id}_video',
       url: videoUrl,
-      ext: 'mp4',
+      ext: _ext(videoUrl) ?? 'webm',
     );
     var thumbPath = effect.thumbPath;
     final thumbUrl = effect.remoteThumbUrl;

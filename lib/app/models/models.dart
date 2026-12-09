@@ -242,7 +242,7 @@ enum OverlayBlendMode {
   chromaGreen,
 }
 
-/// Particle / FX overlay clips shown in the Effects picker.
+/// Particle / FX overlay clips shown in the Effects picker (WebM VP9 + alpha).
 class OverlayEffect {
   final String id;
   final String name;
@@ -282,48 +282,24 @@ class OverlayEffect {
     );
   }
 
-  /// First 5 effects kept in the app bundle as offline fallback.
+  /// Local effects kept in the app bundle as offline fallback.
   static const localFallback = <OverlayEffect>[
-    effect01,
     effect02,
-    effect03,
     effect04,
-    effect05,
   ];
-
-  static const effect01 = OverlayEffect(
-    id: 'effect_01',
-    name: 'Hearts',
-    assetPath: 'assets/effects/effect_01.mp4',
-    thumbPath: 'assets/effects/effect_01_thumb.jpg',
-  );
 
   static const effect02 = OverlayEffect(
     id: 'effect_02',
     name: 'Petals',
-    assetPath: 'assets/effects/effect_02.mp4',
+    assetPath: 'assets/effects/effect_02.webm',
     thumbPath: 'assets/effects/effect_02_thumb.jpg',
-  );
-
-  static const effect03 = OverlayEffect(
-    id: 'effect_03',
-    name: 'Glow',
-    assetPath: 'assets/effects/effect_03.mp4',
-    thumbPath: 'assets/effects/effect_03_thumb.jpg',
   );
 
   static const effect04 = OverlayEffect(
     id: 'effect_04',
     name: 'Butterflies',
-    assetPath: 'assets/effects/effect_04.mp4',
+    assetPath: 'assets/effects/effect_04.webm',
     thumbPath: 'assets/effects/effect_04_thumb.jpg',
-  );
-
-  static const effect05 = OverlayEffect(
-    id: 'effect_05',
-    name: 'Stars',
-    assetPath: 'assets/effects/effect_05.mp4',
-    thumbPath: 'assets/effects/effect_05_thumb.jpg',
   );
 
   /// Bundled offline list only (01–05). Extra effects come from Firestore.

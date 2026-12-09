@@ -8,7 +8,7 @@
     ],
     "headers": [
       {
-        "source": "**/*.@(mp4|png|jpg|jpeg|webp)",
+        "source": "**/*.@(mp4|webm|png|jpg|jpeg|webp)",
         "headers": [
           {
             "key": "Access-Control-Allow-Origin",

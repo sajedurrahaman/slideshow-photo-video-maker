@@ -7054,8 +7054,8 @@ class _VideoLiveEffectOverlayState extends State<_VideoLiveEffectOverlay> {
     _disposeFrames();
     if (mounted) setState(() {});
     try {
-      // 720p max — 360 looked soft/muddy when scaled to full preview.
-      final (w, h) = EffectOverlayService.cappedSize(720, 1280, maxSide: 720);
+      // 900p cover extract — clear particles without heavy PNG-1080 wait.
+      final (w, h) = EffectOverlayService.cappedSize(900, 1600, maxSide: 900);
       final files = await EffectOverlayService.previewFrames(
         effect: effect,
         width: w,
@@ -7137,7 +7137,7 @@ class _VideoScreenEffectPainter extends CustomPainter {
       rect: Offset.zero & size,
       image: image,
       fit: BoxFit.cover,
-      blendMode: BlendMode.screen,
+      blendMode: BlendMode.srcOver,
       filterQuality: FilterQuality.high,
     );
   }

@@ -5037,12 +5037,12 @@ class _LiveEffectOverlayLayerState extends State<_LiveEffectOverlayLayer> {
     _disposeFrames();
     if (mounted) setState(() {});
     try {
-      // Match video editor: 720 max — 360 looked soft when scaled to preview.
+      // Match video editor: 900p cover extract (clear + lighter than 1080 PNG).
       final (pw, ph) = widget.project.previewSize;
       final (w, h) = EffectOverlayService.cappedSize(
-        math.max(pw, 720),
-        math.max(ph, 1280),
-        maxSide: 720,
+        math.max(pw, 900),
+        math.max(ph, 1600),
+        maxSide: 900,
       );
       final files = await EffectOverlayService.previewFrames(
         effect: effect,
@@ -5146,7 +5146,7 @@ class _ScreenEffectPainter extends CustomPainter {
       rect: rect,
       image: image,
       fit: BoxFit.cover,
-      blendMode: BlendMode.screen,
+      blendMode: BlendMode.srcOver,
       filterQuality: FilterQuality.medium,
     );
   }
