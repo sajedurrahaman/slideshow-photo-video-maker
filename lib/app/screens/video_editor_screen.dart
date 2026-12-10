@@ -1856,6 +1856,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   /// Decode FX frames into GPU-ready images once (fixes blink from Image.file).
   Future<List<ui.Image>> _ensureRevealImages(VideoRevealAnim anim) async {
+    if (anim.assetPath.isEmpty && anim.isRemote) {
+      anim = await FxCatalogApi.ensureLocalFiles(anim);
+    }
     final path = await _revealFilePath(anim);
     final mattePath = anim.alphaMatteAssetPath == null
         ? null
