@@ -147,12 +147,12 @@ class FxCatalogApi {
       throw Exception('Remote FX ${anim.id} missing alphaUrl');
     }
     final color = await RemoteMediaCache.ensureDownloaded(
-      key: '${anim.id}_color',
+      key: '${anim.id}_color${_urlVersionTag(colorUrl)}',
       url: colorUrl,
       ext: 'mp4',
     );
     final alpha = await RemoteMediaCache.ensureDownloaded(
-      key: '${anim.id}_alpha',
+      key: '${anim.id}_alpha${_urlVersionTag(alphaUrl)}',
       url: alphaUrl,
       ext: 'mp4',
     );
@@ -160,7 +160,7 @@ class FxCatalogApi {
     final thumbUrl = anim.remoteThumbUrl;
     if (thumbUrl != null && thumbUrl.isNotEmpty) {
       final thumb = await RemoteMediaCache.ensureDownloaded(
-        key: '${anim.id}_thumb',
+        key: '${anim.id}_thumb${_urlVersionTag(thumbUrl)}',
         url: thumbUrl,
         ext: pExt(thumbUrl) ?? 'png',
       );
@@ -171,6 +171,12 @@ class FxCatalogApi {
       alphaMatteAssetPath: alpha.path,
       thumbPath: thumbPath,
     );
+  }
+
+  /// `?v=2` on a URL → `_v2` in the cache key, so re-uploaded files refresh.
+  static String _urlVersionTag(String url) {
+    final v = Uri.tryParse(url)?.queryParameters['v'];
+    return (v == null || v.isEmpty) ? '' : '_v$v';
   }
 
   static String? pExt(String url) {
