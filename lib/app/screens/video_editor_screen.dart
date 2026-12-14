@@ -31,6 +31,7 @@ import '../widgets/media_thumb.dart';
 import '../widgets/music_edit_sheet.dart';
 import '../widgets/preparing_preview_overlay.dart';
 import '../widgets/text_tools_sheet.dart';
+import '../widgets/video_canvas.dart';
 import 'video_resize_screen.dart';
 
 enum VideoEditorTool {
@@ -428,9 +429,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     }
     while (_clipCrops.length < _clips.length) {
       _clipCrops.add(null);
+      _canvases.add(VideoCanvasSettings());
     }
     while (_clipCrops.length > _clips.length) {
       _clipCrops.removeLast();
+      _canvases.removeLast();
     }
   }
 
@@ -539,18 +542,15 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   bool _effectsToolsOpen = false;
   bool _effectsTrackSelected = false;
   bool _effectPreviewLoading = false;
-  Color _bgColor = Colors.black;
-
-  /// CapCut Color sheet opacity (0–1) for canvas fill.
-  double _bgColorOpacity = 1.0;
+  final _canvases = <VideoCanvasSettings>[];
+  VideoCanvasSettings get _canvas =>
+      _canvases[_activeIndex.clamp(0, _canvases.length - 1)];
+  final _diamondProgress = ValueNotifier<double>(0);
 
   /// CapCut Background tools (Back · Color · Image · Blur).
   bool _bgToolsOpen = false;
   _VideoBgTool? _bgToolSheet;
 
-  /// null = solid/image fill; else blur plate intensity index.
-  int? _bgBlurLevel;
-  String? _bgImagePath;
   static const _bgBlurSigmas = <double>[0, 1.2, 2.4, 4, 6.5];
   late final TextEditingController _textFieldController;
   late final FocusNode _textFocusNode;
@@ -790,6 +790,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     unawaited(_bgmPlayer.dispose());
     _stopRevealOverlay();
     _revealFrameTick.dispose();
+    _diamondProgress.dispose();
     for (final images in _revealImages.values) {
       for (final img in images) {
         img.dispose();
@@ -1717,7 +1718,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final path = anim.alphaMatteAssetPath;
     if (path == null) throw StateError('Reveal has no alpha matte');
     final base = p.basenameWithoutExtension(path);
-    return _copyRevealAsset(path, 'vreveal_${anim.id}_${base}');
+    return _copyRevealAsset(path, 'vreveal_${anim.id}_$base');
   }
 
   Future<String> _copyRevealAsset(String assetPath, String cacheName) async {
@@ -1853,6 +1854,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   /// Decode FX frames into GPU-ready images once (fixes blink from Image.file).
   Future<List<ui.Image>> _ensureRevealImages(VideoRevealAnim anim) async {
+    if (anim.id == VideoRevealAnim.diamondOutId) return const [];
     if (anim.assetPath.isEmpty && anim.isRemote) {
       anim = await FxCatalogApi.ensureLocalFiles(anim);
     }
@@ -1959,6 +1961,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       if (_revealOverlayActive) _stopRevealOverlay();
       return;
     }
+    if (reveal.id == VideoRevealAnim.diamondOutId) {
+      final changed = !_revealOverlayActive || _activeRevealId != reveal.id;
+      _activeRevealId = reveal.id;
+      _revealOverlayActive = true;
+      _diamondProgress.value = (local / dur).clamp(0.0, 1.0);
+      if (changed && mounted) setState(() {});
+      return;
+    }
     final images = _revealImages[reveal.id];
     if (images == null || images.isEmpty) {
       // Prefetch when playhead enters In/Out window.
@@ -1995,7 +2005,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     if (main == null || !_ready) return;
     try {
       final images = await _ensureRevealImages(anim);
-      if (!mounted || images.isEmpty) return;
+      if (!mounted ||
+          (images.isEmpty && anim.id != VideoRevealAnim.diamondOutId)) {
+        return;
+      }
       if (seekToSec != null) {
         await main.seekTo(Duration(milliseconds: (seekToSec * 1000).round()));
       } else if (seekMainToStart) {
@@ -2163,8 +2176,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final path = result.files.single.path;
     if (path == null || path.isEmpty) return;
     setState(() {
-      _bgImagePath = path;
-      _bgBlurLevel = null;
+      _canvas.imagePath = path;
+      _canvas.blurLevel = null;
       _bgToolSheet = _VideoBgTool.image;
     });
   }
@@ -2397,9 +2410,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                               fit: StackFit.expand,
                               clipBehavior: Clip.hardEdge,
                               children: [
-                                // CapCut canvas fill: Color / Image / Blur plate.
-                                Positioned.fill(child: _buildCanvasFill()),
-                                Center(
+                                VideoCanvas(
+                                  key: ObjectKey(_canvas),
+                                  settings: _canvas,
+                                  editing: _bgToolsOpen,
+                                  background: _buildCanvasFill(),
+                                  diamondProgress:
+                                      _revealOverlayActive &&
+                                          _activeRevealId ==
+                                              VideoRevealAnim.diamondOutId
+                                      ? _diamondProgress
+                                      : null,
                                   child: SizedBox(
                                     width: videoW,
                                     height: videoH,
@@ -4186,11 +4207,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    MediaThumb(
-                                      path: anim.thumbPath.isNotEmpty
-                                          ? anim.thumbPath
-                                          : (anim.remoteThumbUrl ?? ''),
-                                    ),
+                                    if (anim.id == VideoRevealAnim.diamondOutId)
+                                      const Icon(
+                                        Icons.diamond_outlined,
+                                        color: Colors.white,
+                                      )
+                                    else
+                                      MediaThumb(
+                                        path: anim.thumbPath.isNotEmpty
+                                            ? anim.thumbPath
+                                            : (anim.remoteThumbUrl ?? ''),
+                                      ),
                                     if (anim.isRemote)
                                       const Align(
                                         alignment: Alignment.bottomRight,
@@ -4739,6 +4766,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           }
           if (sel < _clipCrops.length) {
             _clipCrops.removeAt(sel);
+            _canvases.removeAt(sel);
           }
           _ensureTrimSlots();
           _animSheetOpen = false;
@@ -4753,6 +4781,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         if (!mounted) return;
         await _openClipResize(sel);
       case _ClipEditTool.replace:
+        if (!mounted) return;
         final result = await context.push<List<String>>(
           '/gallery?type=video&insert=1',
         );
@@ -4768,6 +4797,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           _clipOutRevealIds[sel] = null;
           _clipOutRevealDurSec[sel] = null;
           _clipCrops[sel] = null;
+          _canvases[sel].scale = 1;
           _clipTrimIn[sel] = null;
           _clipTrimOut[sel] = null;
         });
@@ -5049,7 +5079,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   /// CapCut canvas fill behind contained video (Color / Image / Blur).
   Widget _buildCanvasFill() {
-    final blur = _bgBlurLevel;
+    final blur = _canvas.blurLevel;
     if (blur != null && blur > 0) {
       final sigma = _bgBlurSigmas[blur.clamp(0, _bgBlurSigmas.length - 1)];
       final path = _clips.isEmpty
@@ -5069,7 +5099,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         );
       }
     }
-    final imagePath = _bgImagePath;
+    final imagePath = _canvas.imagePath;
     if (imagePath != null && File(imagePath).existsSync()) {
       return Image.file(
         File(imagePath),
@@ -5080,7 +5110,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       );
     }
     return ColoredBox(
-      color: _bgColor.withValues(alpha: _bgColorOpacity.clamp(0.0, 1.0)),
+      color: _canvas.color.withValues(alpha: _canvas.opacity.clamp(0.0, 1.0)),
     );
   }
 
@@ -5177,6 +5207,16 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       showTopDivider: false,
       onClose: () => setState(() => _bgToolSheet = null),
       onConfirm: () => setState(() => _bgToolSheet = null),
+      beforeConfirm: _clips.length > 1
+          ? TextButton(
+              onPressed: () => setState(() {
+                for (final settings in _canvases) {
+                  settings.copyFillFrom(_canvas);
+                }
+              }),
+              child: const Text('Apply to all'),
+            )
+          : null,
       child: switch (_bgToolSheet!) {
         _VideoBgTool.color => _bgColorBody(rs),
         _VideoBgTool.image => _bgImageBody(rs),
@@ -5186,8 +5226,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Widget _bgColorBody(AppResponsive rs) {
-    final colors = [for (final o in BgOption.all) Color(o.argb)];
-    final opacityPct = (_bgColorOpacity * 100).round().clamp(0, 100);
+    final colors = [
+      const Color(0xFF00B400),
+      for (final o in BgOption.all) Color(o.argb),
+    ];
+    final opacityPct = (_canvas.opacity * 100).round().clamp(0, 100);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -5201,15 +5244,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             itemBuilder: (context, i) {
               final c = colors[i];
               final selected =
-                  _bgBlurLevel == null &&
-                  _bgImagePath == null &&
-                  _bgColor.withValues(alpha: 1).toARGB32() ==
+                  _canvas.blurLevel == null &&
+                  _canvas.imagePath == null &&
+                  _canvas.color.withValues(alpha: 1).toARGB32() ==
                       c.withValues(alpha: 1).toARGB32();
               return GestureDetector(
                 onTap: () => setState(() {
-                  _bgColor = c.withValues(alpha: 1);
-                  _bgBlurLevel = null;
-                  _bgImagePath = null;
+                  _canvas.selectColor(c);
                 }),
                 child: SizedBox(
                   width: rs.w(44),
@@ -5257,9 +5298,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                     divisions: 100,
                     activeColor: AppColors.primary,
                     onChanged: (v) => setState(() {
-                      _bgColorOpacity = (v / 100).clamp(0.0, 1.0);
-                      _bgBlurLevel = null;
-                      _bgImagePath = null;
+                      _canvas.opacity = (v / 100).clamp(0.0, 1.0);
+                      _canvas.blurLevel = null;
+                      _canvas.imagePath = null;
                     }),
                   ),
                 ),
@@ -5284,7 +5325,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Widget _bgImageBody(AppResponsive rs) {
-    final path = _bgImagePath;
+    final path = _canvas.imagePath;
     return Padding(
       padding: EdgeInsets.fromLTRB(rs.w(14), rs.h(4), rs.w(14), rs.h(8)),
       child: Row(
@@ -5337,7 +5378,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                     ),
                     if (path != null)
                       TextButton(
-                        onPressed: () => setState(() => _bgImagePath = null),
+                        onPressed: () =>
+                            setState(() => _canvas.imagePath = null),
                         child: const Text('Remove'),
                       ),
                   ],
@@ -5358,7 +5400,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       separatorBuilder: (_, _) => SizedBox(width: rs.w(8)),
       itemBuilder: (context, level) {
         final sigma = _bgBlurSigmas[level];
-        final selected = _bgBlurLevel == level;
+        final selected = _canvas.blurLevel == level;
         final path = _clips.isEmpty
             ? null
             : (_filmstripFrames[_clips[_activeIndex.clamp(
@@ -5382,17 +5424,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         return GestureDetector(
           onTap: () => setState(() {
             if (level == 0) {
-              _bgBlurLevel = null;
+              _canvas.blurLevel = null;
             } else {
-              _bgBlurLevel = level;
-              _bgImagePath = null;
+              _canvas.blurLevel = level;
+              _canvas.imagePath = null;
             }
           }),
           child: SizedBox(
             width: rs.w(68),
             height: rs.w(56),
             child: PrimarySelectedBorder(
-              selected: selected || (level == 0 && _bgBlurLevel == null),
+              selected: selected || (level == 0 && _canvas.blurLevel == null),
               borderRadius: 8,
               width: 2,
               unselectedColor: const Color(0xFFBDBDBD),

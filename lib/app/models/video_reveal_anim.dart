@@ -100,8 +100,15 @@ class VideoRevealAnim {
     ),
   ];
 
-  /// Bundled Out FX fallback (first 5). Extra Out items come from Firestore `fx_out`.
+  static const diamondOutId = 'canvas_diamond_out';
   static const localOutCatalog = <VideoRevealAnim>[
+    VideoRevealAnim(
+      id: diamondOutId,
+      name: 'Diamond',
+      assetPath: '',
+      thumbPath: '',
+      durationSec: 1.5,
+    ),
     VideoRevealAnim(
       id: 'fx_out_01',
       name: 'Glitch Static',
