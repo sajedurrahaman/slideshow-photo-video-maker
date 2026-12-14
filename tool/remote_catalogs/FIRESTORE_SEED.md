@@ -250,3 +250,72 @@ If deploy uses a custom domain, replace the base.
 | thumbUrl | string | https://clipcraft-image-slider-maker.web.app/fx/out/fx_out_06_silk_curtain_thumb.png |
 | order | number | 6 |
 | enabled | boolean | true |
+
+---
+
+## Collection `stickers` (Video editor → Sticker)
+
+The 13 bundled stickers and the Emoji tab stay local. The app appends remote
+stickers in ascending `order`, breaking ties by document ID. Android listens for
+Firestore updates while the tab is open. When the SDK is unavailable, the tab
+reads the same public collection over HTTPS when opened.
+
+### New stickers by category
+
+The [catalog snapshot](stickers.csv) contains all 113 Firestore documents
+in display order. The first column is the document ID. The app reads Firestore
+directly. The CSV and the previews are outside the Flutter asset bundle.
+
+| Category | New document IDs | Added | Remote total | Bundled | In app |
+|---|---|---:|---:|---:|---:|
+| Cute Animals | `sticker_23` – `sticker_37` | 15 | 15 | 3 | 18 |
+| Love & Hearts | `sticker_38` – `sticker_52` | 15 | 16 | 1 | 17 |
+| Funny Expressions | `sticker_53` – `sticker_67` | 15 | 17 | 2 | 19 |
+| Birthday & Celebration | `sticker_68` – `sticker_82` | 15 | 17 | 1 | 18 |
+| Flowers & Nature | `sticker_83` – `sticker_97` | 15 | 16 | 4 | 20 |
+| Neon & Aesthetic | `sticker_98` – `sticker_112` | 15 | 17 | 1 | 18 |
+| Decorative Text | `sticker_113` – `sticker_127` | 15 | 15 | 1 | 16 |
+| **Total** | | **105** | **113** | **13** | **126** |
+
+![New stickers in the same order as the table](stickers_23_127.webp)
+
+### Original remote stickers
+
+![Remote sticker pack](stickers_preview.png)
+
+| Document ID | name | order | category | Image file |
+|---|---|---:|---|---|
+| sticker_15 | Orbit | 15 | Neon & Aesthetic | sticker_15_orbit.png |
+| sticker_16 | Love Mail | 16 | Love & Hearts | sticker_16_love_mail.png |
+| sticker_17 | Instant Camera | 17 | Birthday & Celebration | sticker_17_instant_camera.png |
+| sticker_18 | Bubble Tea | 18 | Funny Expressions | sticker_18_bubble_tea.png |
+| sticker_19 | Rainbow Pals | 19 | Flowers & Nature | sticker_19_rainbow_pals.png |
+| sticker_20 | Moon Nap | 20 | Neon & Aesthetic | sticker_20_moon_nap.png |
+| sticker_21 | DJ Ghost | 21 | Birthday & Celebration | sticker_21_dj_ghost.png |
+| sticker_22 | Berry Milk | 22 | Funny Expressions | sticker_22_berry_milk.png |
+
+Use the exact tab name for the optional `category` string. The seven options
+are `Cute Animals`, `Love & Hearts`, `Funny Expressions`, `Birthday & Celebration`,
+`Flowers & Nature`, `Neon & Aesthetic` and `Decorative Text`. Stickers without
+a recognized category are still available under All and in search.
+
+Each document follows this example for `stickers/sticker_15`.
+
+```json
+{
+  "name": "Orbit",
+  "category": "Neon & Aesthetic",
+  "order": 15,
+  "enabled": true,
+  "imageUrl": "https://clipcraft-image-slider-maker.web.app/stickers/sticker_15_orbit.png",
+  "thumbUrl": "https://clipcraft-image-slider-maker.web.app/stickers/sticker_15_orbit_thumb.png"
+}
+```
+
+To add a sticker, put a transparent PNG (512 × 512) and a thumbnail (160 × 160)
+in `hosting_public/stickers/`. Run `npm run deploy:hosting` and verify the URLs
+before creating a document in the [stickers collection](https://console.firebase.google.com/project/clipcraft-image-slider-maker/firestore/databases/-default-/data/~2Fstickers).
+The app uses `imageUrl` if `thumbUrl` is absent. Use fresh filenames when
+replacing images because Hosting and the app cache them by URL.
+Set `enabled` to boolean `false` to hide a sticker. All catalog documents are
+publicly readable, including hidden entries. Client writes are denied.

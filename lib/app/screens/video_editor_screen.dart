@@ -35,6 +35,7 @@ import '../widgets/text_tools_sheet.dart';
 import '../widgets/video_canvas.dart';
 import '../widgets/video_filter_sheet.dart';
 import '../widgets/video_grade_preview.dart';
+import '../widgets/video_sticker_sheet.dart';
 import 'video_resize_screen.dart';
 
 enum VideoEditorTool {
@@ -56,205 +57,28 @@ enum _VideoAnimPhase { inAnimation, outAnimation }
 /// CapCut Background tools navbar: Color / Image / Blur.
 enum _VideoBgTool { color, image, blur }
 
-/// CapCut Sticker sheet tabs: tattoo stickers + emoji faces.
-enum _VideoStickerSheetTab { sticker, emoji }
-
-/// Tattoo sticker / emoji assets for CapCut-style Sticker sheet.
-class _VideoTattooSticker {
-  const _VideoTattooSticker({required this.id, required this.assetPath});
-  final String id;
-  final String assetPath;
-
-  static const catalog = <_VideoTattooSticker>[
-    _VideoTattooSticker(
-      id: 'star_dance',
-      assetPath: 'assets/images/editor/stickers/sticker_01_star_dance.png',
-    ),
-    _VideoTattooSticker(
-      id: 'whale',
-      assetPath: 'assets/images/editor/stickers/sticker_02_whale.png',
-    ),
-    _VideoTattooSticker(
-      id: 'cat_music',
-      assetPath: 'assets/images/editor/stickers/sticker_03_cat_music.png',
-    ),
-    _VideoTattooSticker(
-      id: 'smiley_flowers',
-      assetPath: 'assets/images/editor/stickers/sticker_04_smiley_flowers.png',
-    ),
-    _VideoTattooSticker(
-      id: 'star_hello',
-      assetPath: 'assets/images/editor/stickers/sticker_05_star_hello.png',
-    ),
-    _VideoTattooSticker(
-      id: 'pink_flowers',
-      assetPath: 'assets/images/editor/stickers/sticker_06_pink_flowers.png',
-    ),
-    _VideoTattooSticker(
-      id: 'fairy',
-      assetPath: 'assets/images/editor/stickers/sticker_07_fairy.png',
-    ),
-    _VideoTattooSticker(
-      id: 'party_bunny',
-      assetPath: 'assets/images/editor/stickers/sticker_08_party_bunny.png',
-    ),
-    _VideoTattooSticker(
-      id: 'cat_hearts',
-      assetPath: 'assets/images/editor/stickers/sticker_10_cat_hearts.png',
-    ),
-    _VideoTattooSticker(
-      id: 'thank_you_cat',
-      assetPath: 'assets/images/editor/stickers/sticker_11_thank_you_cat.png',
-    ),
-    _VideoTattooSticker(
-      id: 'butterflies',
-      assetPath: 'assets/images/editor/stickers/sticker_12_butterflies.png',
-    ),
-    _VideoTattooSticker(
-      id: 'bee',
-      assetPath: 'assets/images/editor/stickers/sticker_13_bee.png',
-    ),
-    _VideoTattooSticker(
-      id: 'sunflowers',
-      assetPath: 'assets/images/editor/stickers/sticker_14_sunflowers.png',
-    ),
-   
-  ];
-
-  static const emojiCatalog = <_VideoTattooSticker>[
-    _VideoTattooSticker(
-      id: 'emoji_01',
-      assetPath: 'assets/images/editor/emojis/emoji_01.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_02',
-      assetPath: 'assets/images/editor/emojis/emoji_02.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_03',
-      assetPath: 'assets/images/editor/emojis/emoji_03.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_04',
-      assetPath: 'assets/images/editor/emojis/emoji_04.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_05',
-      assetPath: 'assets/images/editor/emojis/emoji_05.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_06',
-      assetPath: 'assets/images/editor/emojis/emoji_06.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_07',
-      assetPath: 'assets/images/editor/emojis/emoji_07.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_08',
-      assetPath: 'assets/images/editor/emojis/emoji_08.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_09',
-      assetPath: 'assets/images/editor/emojis/emoji_09.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_10',
-      assetPath: 'assets/images/editor/emojis/emoji_10.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_11',
-      assetPath: 'assets/images/editor/emojis/emoji_11.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_12',
-      assetPath: 'assets/images/editor/emojis/emoji_12.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_13',
-      assetPath: 'assets/images/editor/emojis/emoji_13.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_14',
-      assetPath: 'assets/images/editor/emojis/emoji_14.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_15',
-      assetPath: 'assets/images/editor/emojis/emoji_15.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_16',
-      assetPath: 'assets/images/editor/emojis/emoji_16.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_17',
-      assetPath: 'assets/images/editor/emojis/emoji_17.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_18',
-      assetPath: 'assets/images/editor/emojis/emoji_18.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_19',
-      assetPath: 'assets/images/editor/emojis/emoji_19.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_20',
-      assetPath: 'assets/images/editor/emojis/emoji_20.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_21',
-      assetPath: 'assets/images/editor/emojis/emoji_21.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_22',
-      assetPath: 'assets/images/editor/emojis/emoji_22.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_23',
-      assetPath: 'assets/images/editor/emojis/emoji_23.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_24',
-      assetPath: 'assets/images/editor/emojis/emoji_24.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_25',
-      assetPath: 'assets/images/editor/emojis/emoji_25.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_26',
-      assetPath: 'assets/images/editor/emojis/emoji_26.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_27',
-      assetPath: 'assets/images/editor/emojis/emoji_27.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_28',
-      assetPath: 'assets/images/editor/emojis/emoji_28.png',
-    ),
-    _VideoTattooSticker(
-      id: 'emoji_29',
-      assetPath: 'assets/images/editor/emojis/emoji_29.png',
-    ),
-  ];
-}
-
 class _PlacedVideoSticker {
   _PlacedVideoSticker({
     required this.id,
-    required this.assetPath,
+    required this.image,
     this.nx = 0.72,
     this.ny = 0.22,
     this.scale = 1,
   });
 
   final String id;
-  final String assetPath;
+  final ImageProvider image;
   double nx;
   double ny;
   double scale;
+
+  _PlacedVideoSticker copy() => _PlacedVideoSticker(
+    id: id,
+    image: image,
+    nx: nx,
+    ny: ny,
+    scale: scale,
+  );
 }
 
 /// CapCut-style video editor chrome with ClipCraft (slideshow) colors.
@@ -540,7 +364,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   OverlayEffect? _overlayEffect;
   final List<_PlacedVideoSticker> _placedStickers = [];
   String? _selectedStickerId;
-  _VideoStickerSheetTab _stickerSheetTab = _VideoStickerSheetTab.sticker;
+  bool _expandedStickers = false;
+  List<_PlacedVideoSticker> _stickersBeforeEdit = const [];
 
   /// Effect span on the project timeline (CapCut clip start/end).
   double _effectStartSec = 0;
@@ -570,7 +395,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   /// CapCut Ratio sheet — replaces filmstrip (green zone), Export stays visible.
   bool get _ratioSheetOpen => _tool == VideoEditorTool.aspectRatio;
 
-  /// CapCut Sticker sheet — tattoo stickers in filmstrip zone; navbar stays.
   bool get _stickerSheetOpen => _tool == VideoEditorTool.sticker;
 
   bool get _bgSheetOpen => _bgToolsOpen && _bgToolSheet != null;
@@ -2021,6 +1845,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     }
     final closing = _tool == t;
     setState(() {
+      if (t == VideoEditorTool.sticker && !closing) {
+        _stickersBeforeEdit = [for (final item in _placedStickers) item.copy()];
+        _expandedStickers = false;
+      }
       if (t == VideoEditorTool.filters && !closing) {
         _draftGrade = _savedGrade;
       }
@@ -2217,10 +2045,12 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   Widget build(BuildContext context) {
     final rs = AppResponsive.of(context);
     final grade = _filterSheetOpen ? _draftGrade : _savedGrade;
+    final expandedCatalog = (_filterSheetOpen && _expandedFilters) ||
+        (_stickerSheetOpen && _expandedStickers);
 
     return Scaffold(
       // Keep preview fixed while keyboard lifts TextToolsSheet (slideshow parity).
-      resizeToAvoidBottomInset: _filterSheetOpen,
+      resizeToAvoidBottomInset: _filterSheetOpen || _stickerSheetOpen,
       backgroundColor: Colors.white,
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -2436,7 +2266,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               _buildPlaybackBar(rs),
               // Fixed height: Animation close must not resize the preview ("bari").
               SizedBox(
-                height: _filterSheetOpen && _expandedFilters
+                height: expandedCatalog && MediaQuery.viewInsetsOf(context).bottom == 0
                     ? math.max(_bottomWorkspaceH, math.min(360.0, rs.height * .43))
                     : _bottomWorkspaceH,
                 width: double.infinity,
@@ -2444,6 +2274,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 // mounted attaches `_stripController` to two ListViews → assert.
                 child: _filterSheetOpen
                     ? _buildFilterSheet()
+                    : _stickerSheetOpen
+                    ? _buildStickerToolSheet()
                     : _clipEditorSheetOpen || _mediaToolSheetOpen
                     ? KeyedSubtree(
                         key: ValueKey(
@@ -2467,13 +2299,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         key: const ValueKey('timeline_workspace'),
                         child: Column(
                           children: [
-                            // Ratio / Sticker / BG / Volume replace filmstrip;
+                            // Ratio / BG / Volume replace filmstrip;
                             // navbar stays.
                             Expanded(
                               child: _ratioSheetOpen
                                   ? _buildRatioToolSheet(rs)
-                                  : _stickerSheetOpen
-                                  ? _buildStickerToolSheet(rs)
                                   : _bgSheetOpen
                                   ? _buildBgToolSheet(rs)
                                   : _musicToolsOpen &&
@@ -4788,145 +4618,38 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     );
   }
 
-  /// CapCut Sticker sheet — Sticker | Emoji tabs; navbar stays.
-  Widget _buildStickerToolSheet(AppResponsive rs) {
-    final sheetH = _timelinePanelH - _timelineHeaderH;
-    return SectionSheet(
-      title: 'Sticker',
-      height: sheetH,
-      compactHeader: true,
-      showTopDivider: false,
-      center: _stickerSheetTabHeader(rs),
-      onClose: () => setState(() {
-        _tool = null;
+  void _finishStickers({required bool apply}) {
+    setState(() {
+      if (!apply) {
+        _placedStickers
+          ..clear()
+          ..addAll(_stickersBeforeEdit);
+      }
+      _stickersBeforeEdit = const [];
+      _tool = null;
+      _selectedStickerId = null;
+    });
+  }
+
+  Widget _buildStickerToolSheet() {
+    return VideoStickerSheet(
+      expanded: _expandedStickers,
+      onExpand: () => setState(() => _expandedStickers = !_expandedStickers),
+      onCancel: () => _finishStickers(apply: false),
+      onConfirm: () => _finishStickers(apply: true),
+      onSelected: _addTattooSticker,
+      onClear: () => setState(() {
+        _placedStickers.clear();
         _selectedStickerId = null;
-        _stickerSheetTab = _VideoStickerSheetTab.sticker;
       }),
-      onConfirm: () => setState(() {
-        _tool = null;
-        _selectedStickerId = null;
-        _stickerSheetTab = _VideoStickerSheetTab.sticker;
-      }),
-      child: _stickerChoiceRow(rs),
     );
   }
 
-  Widget _stickerSheetTabHeader(AppResponsive rs) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final tab in _VideoStickerSheetTab.values)
-          InkWell(
-            onTap: () => setState(() => _stickerSheetTab = tab),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: rs.w(10)),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    tab == _VideoStickerSheetTab.sticker ? 'Sticker' : 'Emoji',
-                    style: TextStyle(
-                      fontSize: rs.sp(14),
-                      fontWeight: FontWeight.w600,
-                      color: _stickerSheetTab == tab
-                          ? AppColors.textDark
-                          : AppColors.textMuted,
-                    ),
-                  ),
-                  SizedBox(height: rs.h(2)),
-                  Container(
-                    width: tab == _VideoStickerSheetTab.sticker
-                        ? rs.w(36)
-                        : rs.w(32),
-                    height: 2.5,
-                    decoration: BoxDecoration(
-                      gradient: _stickerSheetTab == tab
-                          ? AppColors.primaryGradient
-                          : null,
-                      color: _stickerSheetTab == tab
-                          ? null
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _stickerChoiceRow(AppResponsive rs) {
-    final items = _stickerSheetTab == _VideoStickerSheetTab.emoji
-        ? _VideoTattooSticker.emojiCatalog
-        : _VideoTattooSticker.catalog;
-    return ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.fromLTRB(rs.w(12), rs.h(10), rs.w(12), rs.h(12)),
-      itemCount: items.length + 1,
-      separatorBuilder: (_, _) => SizedBox(width: rs.w(8)),
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return GestureDetector(
-            onTap: () => setState(() {
-              _placedStickers.clear();
-              _selectedStickerId = null;
-            }),
-            child: Container(
-              width: rs.w(64),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF3F3F3),
-                borderRadius: BorderRadius.circular(rs.r(10)),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.not_interested_rounded),
-                  Text(
-                    'None',
-                    style: TextStyle(
-                      fontSize: rs.sp(12),
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-        final s = items[i - 1];
-        return GestureDetector(
-          onTap: () => _addTattooSticker(s),
-          child: Container(
-            width: rs.w(72),
-            height: rs.w(68),
-            padding: EdgeInsets.all(rs.w(6)),
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(rs.r(10)),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Image.asset(
-              s.assetPath,
-              fit: BoxFit.contain,
-              gaplessPlayback: true,
-              filterQuality: FilterQuality.medium,
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _addTattooSticker(_VideoTattooSticker sticker) {
+  void _addTattooSticker(ImageProvider image) {
     final n = _placedStickers.length;
     final placed = _PlacedVideoSticker(
       id: 'sticker_${DateTime.now().millisecondsSinceEpoch}_$n',
-      assetPath: sticker.assetPath,
+      image: image,
       nx: (0.55 + (n % 4) * 0.08).clamp(0.12, 0.88),
       ny: (0.22 + (n % 3) * 0.14).clamp(0.12, 0.88),
       scale: 1,
@@ -4963,8 +4686,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                       borderRadius: BorderRadius.circular(6),
                     )
                   : const BoxDecoration(),
-              child: Image.asset(
-                s.assetPath,
+              child: Image(
+                image: s.image,
                 fit: BoxFit.contain,
                 gaplessPlayback: true,
                 filterQuality: FilterQuality.medium,

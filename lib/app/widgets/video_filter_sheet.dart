@@ -5,10 +5,10 @@ import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
-import 'video_filter_catalog.dart';
-
 import '../core/theme/app_theme.dart';
 import '../models/video_grade.dart';
+import 'video_catalog.dart';
+import 'video_filter_catalog.dart';
 
 class VideoFilterSheet extends StatefulWidget {
   const VideoFilterSheet({
@@ -36,52 +36,6 @@ class VideoFilterSheet extends StatefulWidget {
 class _VideoFilterSheetState extends State<VideoFilterSheet> {
   bool adjusting = false;
 
-  Widget _tab(String label, bool adjust) {
-    final selected = adjusting == adjust;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: InkWell(
-        onTap: () {
-          FocusScope.of(context).unfocus();
-          setState(() => adjusting = adjust);
-        },
-        child: SizedBox(
-          width: 72,
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: selected
-                          ? AppColors.primaryDark
-                          : AppColors.textDark,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Container(
-                  width: 28,
-                  height: 2,
-                  decoration: BoxDecoration(
-                    gradient: selected ? AppColors.primaryGradient : null,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -98,40 +52,14 @@ class _VideoFilterSheetState extends State<VideoFilterSheet> {
         ),
         child: Column(
           children: [
-            SizedBox(
-              height: 36,
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Cancel',
-                    onPressed: widget.onCancel,
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(Icons.close, size: 21),
-                  ),
-                  _tab('Filters', false),
-                  _tab('Adjust', true),
-                  const Spacer(),
-                  if (widget.onExpand != null)
-                    IconButton(
-                      tooltip: widget.expanded ? 'Collapse' : 'Expand',
-                      onPressed: widget.onExpand,
-                      padding: EdgeInsets.zero,
-                      icon: Icon(
-                        widget.expanded ? Icons.expand_more : Icons.expand_less,
-                      ),
-                    ),
-                  IconButton(
-                    tooltip: 'Apply',
-                    onPressed: widget.onConfirm,
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(
-                      Icons.check,
-                      size: 23,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ],
-              ),
+            VideoCatalogHeader(
+              tabs: const ['Filters', 'Adjust'],
+              index: adjusting ? 1 : 0,
+              onTab: (i) => setState(() => adjusting = i == 1),
+              expanded: widget.expanded,
+              onExpand: widget.onExpand,
+              onCancel: widget.onCancel,
+              onConfirm: widget.onConfirm,
             ),
             Expanded(
               child: IndexedStack(

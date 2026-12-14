@@ -1,4 +1,4 @@
-/// Remote FX / Effects catalogs via **Cloud Firestore** (Spark free).
+/// Remote media catalogs via **Cloud Firestore** (Spark free).
 ///
 /// Firebase project: `clipcraft-image-slider-maker`
 /// Console: https://console.firebase.google.com/project/clipcraft-image-slider-maker/firestore
@@ -10,6 +10,7 @@
 /// | `fx_in`    | Animation → In |
 /// | `fx_out`   | Animation → Out |
 /// | `effects`  | Effects tool |
+/// | `stickers` | Video editor → Sticker |
 ///
 /// Document id = effect id (e.g. `fx_06`, `fx_out_07`, `effect_06`).
 ///
@@ -26,6 +27,11 @@
 /// - `name`, `videoUrl`, `thumbUrl`, `blend` (`screen`|`chromaGreen`)
 /// - `order`, `enabled`
 ///
+/// ### `stickers` fields
+/// - `category` (optional string matching a Sticker tab label)
+/// - `name`, `imageUrl` (HTTPS PNG), optional `thumbUrl`
+/// - `order`, `enabled`
+///
 /// ## Important
 /// Firestore stores **metadata + URLs only** — not the video bytes.
 /// Host mp4/png for free on **Firebase Hosting** (Spark) or any public CDN,
@@ -36,4 +42,5 @@ class RemoteAssetApis {
   static const fxInCollection = 'fx_in';
   static const fxOutCollection = 'fx_out';
   static const effectsCollection = 'effects';
+  static const stickersCollection = 'stickers';
 }

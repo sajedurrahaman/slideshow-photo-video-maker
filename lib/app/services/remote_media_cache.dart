@@ -43,9 +43,8 @@ class RemoteMediaCache {
         }
         await out.writeAsBytes(res.bodyBytes, flush: true);
         return out;
-      } catch (e) {
+      } finally {
         _jobs.remove(jobKey);
-        rethrow;
       }
     });
   }

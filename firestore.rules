@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /fx_in/{doc} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /fx_out/{doc} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /effects/{doc} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /stickers/{doc} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}
