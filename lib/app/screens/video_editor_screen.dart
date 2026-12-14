@@ -114,10 +114,7 @@ class _VideoTattooSticker {
       id: 'sunflowers',
       assetPath: 'assets/images/editor/stickers/sticker_14_sunflowers.png',
     ),
-    _VideoTattooSticker(
-      id: 'butterflies_2',
-      assetPath: 'assets/images/editor/stickers/sticker_15_butterflies_2.png',
-    ),
+   
   ];
 
   static const emojiCatalog = <_VideoTattooSticker>[
