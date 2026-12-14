@@ -20,6 +20,7 @@ import '../core/constants/app_constants.dart';
 import '../core/responsive/app_responsive.dart';
 import '../core/theme/app_theme.dart';
 import '../models/models.dart';
+import '../models/video_grade.dart';
 import '../models/video_reveal_anim.dart';
 import '../services/effect_overlay_service.dart';
 import '../services/effects_catalog_api.dart';
@@ -32,6 +33,8 @@ import '../widgets/music_edit_sheet.dart';
 import '../widgets/preparing_preview_overlay.dart';
 import '../widgets/text_tools_sheet.dart';
 import '../widgets/video_canvas.dart';
+import '../widgets/video_filter_sheet.dart';
+import '../widgets/video_grade_preview.dart';
 import 'video_resize_screen.dart';
 
 enum VideoEditorTool {
@@ -508,7 +511,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   Duration _duration = Duration.zero;
   double _aspectW = 9;
   double _aspectH = 16;
-  int _filterIndex = 0;
+  bool _expandedFilters = false;
+  VideoGrade _savedGrade = const VideoGrade();
+  VideoGrade _draftGrade = const VideoGrade();
+  bool get _filterSheetOpen => _tool == VideoEditorTool.filters;
 
   /// Committed music on the timeline (after Music ✓).
   MusicTrack? _music;
@@ -630,110 +636,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   double get _stripPadLeft => AppResponsive.of(context).w(16);
   double get _timelinePanelH => AppResponsive.of(context).h(200);
   double get _timelineHeaderH => AppResponsive.of(context).h(48);
-
-  static final _filters = <(String, ColorFilter?)>[
-    ('Original', null),
-    (
-      'Warm',
-      ColorFilter.matrix(<double>[
-        1.1,
-        0.05,
-        0,
-        0,
-        8,
-        0,
-        1.0,
-        0,
-        0,
-        4,
-        0,
-        0,
-        0.9,
-        0,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-      ]),
-    ),
-    (
-      'Cool',
-      ColorFilter.matrix(<double>[
-        0.9,
-        0,
-        0.05,
-        0,
-        0,
-        0,
-        1.0,
-        0.05,
-        0,
-        0,
-        0.05,
-        0,
-        1.15,
-        0,
-        10,
-        0,
-        0,
-        0,
-        1,
-        0,
-      ]),
-    ),
-    (
-      'Mono',
-      ColorFilter.matrix(<double>[
-        0.33,
-        0.33,
-        0.33,
-        0,
-        0,
-        0.33,
-        0.33,
-        0.33,
-        0,
-        0,
-        0.33,
-        0.33,
-        0.33,
-        0,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-      ]),
-    ),
-    (
-      'Vivid',
-      ColorFilter.matrix(<double>[
-        1.2,
-        0,
-        0,
-        0,
-        0,
-        0,
-        1.15,
-        0,
-        0,
-        0,
-        0,
-        0,
-        1.1,
-        0,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-      ]),
-    ),
-  ];
 
   @override
   void initState() {
@@ -2119,6 +2021,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     }
     final closing = _tool == t;
     setState(() {
+      if (t == VideoEditorTool.filters && !closing) {
+        _draftGrade = _savedGrade;
+      }
       _tool = closing ? null : t;
       _animSheetOpen = false;
       _speedSheetOpen = false;
@@ -2311,11 +2216,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final rs = AppResponsive.of(context);
-    final filter = _filters[_filterIndex].$2;
+    final grade = _filterSheetOpen ? _draftGrade : _savedGrade;
 
     return Scaffold(
       // Keep preview fixed while keyboard lifts TextToolsSheet (slideshow parity).
-      resizeToAvoidBottomInset: false,
+      resizeToAvoidBottomInset: _filterSheetOpen,
       backgroundColor: Colors.white,
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -2428,7 +2333,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                                       fit: StackFit.expand,
                                       clipBehavior: Clip.hardEdge,
                                       children: [
-                                        _buildPlayer(filter),
+                                        VideoGradePreview(
+                                          grade: grade,
+                                          child: _buildPlayer(),
+                                        ),
                                         // Effects under In/Out reveal — screen-blend
                                         // on top of leaves caused green/yellow glow.
                                         if (_overlayEffect != null)
@@ -2528,11 +2436,15 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               _buildPlaybackBar(rs),
               // Fixed height: Animation close must not resize the preview ("bari").
               SizedBox(
-                height: _bottomWorkspaceH,
+                height: _filterSheetOpen && _expandedFilters
+                    ? math.max(_bottomWorkspaceH, math.min(360.0, rs.height * .43))
+                    : _bottomWorkspaceH,
                 width: double.infinity,
                 // No AnimatedSwitcher cross-fade: keeping the outgoing timeline
                 // mounted attaches `_stripController` to two ListViews → assert.
-                child: _clipEditorSheetOpen || _mediaToolSheetOpen
+                child: _filterSheetOpen
+                    ? _buildFilterSheet()
+                    : _clipEditorSheetOpen || _mediaToolSheetOpen
                     ? KeyedSubtree(
                         key: ValueKey(
                           _animSheetOpen
@@ -2592,17 +2504,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         ),
                       ),
               ),
-              // Filter panels stay below (optional extra chrome).
-              // Ratio / Sticker / Background use green-zone sheets.
-              if (_selectedClipIndex == null &&
-                  _tool != null &&
-                  !_mediaToolSheetOpen &&
-                  !_ratioSheetOpen &&
-                  !_stickerSheetOpen &&
-                  !_bgToolsOpen &&
-                  !_textToolsOpen &&
-                  !_clipEditorSheetOpen)
-                _buildToolPanel(rs),
+              // Keep the entire fixed-height workspace above system navigation.
+              SizedBox(height: MediaQuery.paddingOf(context).bottom),
             ],
           ),
           // Slideshow-identical TextToolsSheet overlay (keyboard lifts sheet only).
@@ -2937,11 +2840,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   /// Parent [SizedBox] already uses the crop-window aspect ratio. Position the
   /// full video so the selected crop rect exactly fills that frame — no
   /// FittedBox.cover (over-zoom) and no Transform.scale (layout-size bug).
-  Widget _buildPlayer(ColorFilter? filter) {
-    Widget player = VideoPlayer(_controller!);
-    if (filter != null) {
-      player = ColorFiltered(colorFilter: filter, child: player);
-    }
+  Widget _buildPlayer() {
+    final player = VideoPlayer(_controller!);
     final crop = _cropFor(_activeIndex);
     if (crop == null || crop.isIdentity) return player;
 
@@ -3071,6 +2971,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               // Speed / Animation / Ratio / Sticker / BG / picker / Volume: sheet has ✓.
               if (_clipEditorSheetOpen ||
                   _mediaToolSheetOpen ||
+                  _filterSheetOpen ||
                   _ratioSheetOpen ||
                   _stickerSheetOpen ||
                   _bgSheetOpen ||
@@ -4840,7 +4741,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     VideoEditorTool.text => 'Text',
     VideoEditorTool.music => 'Music',
     VideoEditorTool.effects => 'Effects',
-    VideoEditorTool.filters => 'Filters',
+    VideoEditorTool.filters => 'Filter',
     VideoEditorTool.sticker => 'Sticker',
     VideoEditorTool.aspectRatio => 'Ratio',
     VideoEditorTool.background => 'Background',
@@ -4868,25 +4769,22 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     VideoEditorTool.background => Icons.format_color_fill_outlined,
   };
 
-  Widget _buildToolPanel(AppResponsive rs) {
-    // Text / Music / Effects / Ratio / Sticker / Background use green-area sheets.
-    return Container(
-      height: rs.h(150),
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: switch (_tool!) {
-        VideoEditorTool.filters => _filtersPanel(rs),
-        VideoEditorTool.sticker ||
-        VideoEditorTool.background ||
-        VideoEditorTool.aspectRatio ||
-        VideoEditorTool.edit ||
-        VideoEditorTool.text ||
-        VideoEditorTool.music ||
-        VideoEditorTool.effects => const SizedBox.shrink(),
-      },
+  Widget _buildFilterSheet() {
+    final frames = _clips.isEmpty ? null : _filmstripFrames[_clips[_activeIndex]];
+    final index = (_position.inMilliseconds * _filmstripFps / 1000).round();
+    return VideoFilterSheet(
+      grade: _draftGrade,
+      expanded: _expandedFilters,
+      onExpand: () => setState(() => _expandedFilters = !_expandedFilters),
+      framePath: frames == null || frames.isEmpty
+          ? null
+          : frames[index.clamp(0, frames.length - 1)],
+      onChanged: (grade) => setState(() => _draftGrade = grade),
+      onCancel: () => setState(() => _tool = null),
+      onConfirm: () => setState(() {
+        _savedGrade = _draftGrade;
+        _tool = null;
+      }),
     );
   }
 
@@ -5611,83 +5509,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     );
   }
 
-  Widget _panelHeader(AppResponsive rs, String title) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(rs.w(14), rs.h(10), rs.w(8), rs.h(4)),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: rs.sp(14),
-                fontWeight: FontWeight.w700,
-                color: AppColors.textDark,
-              ),
-            ),
-          ),
-          IconButton(
-            onPressed: () => setState(() => _tool = null),
-            icon: const Icon(Icons.check, color: AppColors.primary),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _filtersPanel(AppResponsive rs) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _panelHeader(rs, 'Filters'),
-        Expanded(
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: rs.w(14)),
-            itemCount: _filters.length,
-            separatorBuilder: (_, _) => SizedBox(width: rs.w(10)),
-            itemBuilder: (context, i) {
-              final selected = _filterIndex == i;
-              return GestureDetector(
-                onTap: () => setState(() => _filterIndex = i),
-                child: Column(
-                  children: [
-                    Container(
-                      width: rs.w(64),
-                      height: rs.w(64),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(rs.r(10)),
-                        border: Border.all(
-                          color: selected
-                              ? AppColors.primary
-                              : AppColors.border,
-                          width: selected ? 2 : 1,
-                        ),
-                        gradient: i == 0 ? null : AppColors.primaryGradient,
-                        color: i == 0 ? AppColors.surfaceAlt : null,
-                      ),
-                      child: Icon(
-                        Icons.filter_vintage_outlined,
-                        color: i == 0 ? AppColors.textMuted : Colors.white,
-                      ),
-                    ),
-                    SizedBox(height: rs.h(4)),
-                    Text(
-                      _filters[i].$1,
-                      style: TextStyle(
-                        fontSize: rs.sp(11),
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// CapCut/slideshow-style selected clip: white shell + trim handles.
