@@ -13,6 +13,10 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+    match /emojis/{category} {
+      allow read: if true;
+      allow write: if false;
+    }
     match /stickers/{doc} {
       allow read: if true;
       allow write: if false;

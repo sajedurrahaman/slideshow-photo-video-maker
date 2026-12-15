@@ -11,6 +11,7 @@
 /// | `fx_out`   | Animation → Out |
 /// | `effects`  | Effects tool |
 /// | `stickers` | Video editor → Sticker |
+/// | `emojis` | Video editor → Sticker → Emoji |
 ///
 /// Document id = effect id (e.g. `fx_06`, `fx_out_07`, `effect_06`).
 ///
@@ -32,6 +33,10 @@
 /// - `name`, `imageUrl` (HTTPS PNG), optional `thumbUrl`
 /// - `order`, `enabled`
 ///
+/// ### `emojis` fields (one document per category)
+/// - `name`, `order`, `enabled`, `packs`
+/// - Each pack contains a Hosting URL and an ordered list of emoji IDs and names.
+///
 /// ## Important
 /// Firestore stores **metadata + URLs only** — not the video bytes.
 /// Host mp4/png for free on **Firebase Hosting** (Spark) or any public CDN,
@@ -43,4 +48,5 @@ class RemoteAssetApis {
   static const fxOutCollection = 'fx_out';
   static const effectsCollection = 'effects';
   static const stickersCollection = 'stickers';
+  static const emojisCollection = 'emojis';
 }

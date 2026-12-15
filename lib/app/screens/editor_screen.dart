@@ -22,6 +22,7 @@ import '../services/effect_overlay_service.dart';
 import '../services/effects_catalog_api.dart';
 import '../services/draft_service.dart';
 import '../services/slideshow_project.dart';
+import '../widgets/effects_grid.dart';
 import '../widgets/media_thumb.dart';
 import 'crop_screen.dart';
 import '../widgets/editTool_sheet.dart';
@@ -5601,7 +5602,7 @@ class _SlideTransitions extends StatelessWidget {
   }
 }
 
-/// Effects picker — music-style sheet with only the 6 video FX.
+/// Slideshow Effects picker with muted in-tile previews.
 class _EffectsPickerSheet extends StatefulWidget {
   const _EffectsPickerSheet({
     required this.project,
@@ -5707,24 +5708,21 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
             ),
           ),
           Expanded(
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              itemCount: effects.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, i) {
-                final effect = effects[i];
-                final isSel = selected?.id == effect.id;
-                final playing = isSel && _previewId == effect.id;
-                final downloading = _downloadingId == effect.id;
-                return _EffectOverlayTile(
-                  effect: effect,
-                  selected: isSel,
-                  playing: playing,
-                  downloading: downloading,
-                  onTap: downloading ? () {} : () => unawaited(_pick(effect)),
-                );
-              },
+            child: EffectsGrid(
+              effects: effects,
+              selectedId: selected?.id,
+              downloadingId: _downloadingId,
+              onSelect: (effect) => unawaited(_pick(effect)),
+              preview: (effect) => _EffectLoopPreview(
+                assetPath: effect.assetPath,
+                thumbPath: effect.thumbPath.isNotEmpty
+                    ? effect.thumbPath
+                    : (effect.remoteThumbUrl ?? ''),
+                playing: selected?.id == effect.id &&
+                    _previewId == effect.id &&
+                    _downloadingId != effect.id,
+                isRemote: effect.isRemote,
+              ),
             ),
           ),
         ],
@@ -5733,112 +5731,7 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
   }
 }
 
-class _EffectOverlayTile extends StatelessWidget {
-  const _EffectOverlayTile({
-    required this.effect,
-    required this.selected,
-    required this.playing,
-    required this.onTap,
-    this.downloading = false,
-  });
-
-  final OverlayEffect effect;
-  final bool selected;
-  final bool playing;
-  final bool downloading;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 88,
-        child: Column(
-          children: [
-            SizedBox(
-              width: 88,
-              height: 72,
-              child: PrimarySelectedBorder(
-                selected: selected,
-                borderRadius: 2,
-                width: 2,
-                backgroundColor: Colors.black,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _EffectLoopPreview(
-                      assetPath: effect.assetPath,
-                      thumbPath: effect.thumbPath.isNotEmpty
-                          ? effect.thumbPath
-                          : (effect.remoteThumbUrl ?? ''),
-                      playing: playing && !downloading,
-                      isRemote: effect.isRemote,
-                    ),
-                    if (effect.isRemote && !downloading)
-                      const Align(
-                        alignment: Alignment.bottomRight,
-                        child: Padding(
-                          padding: EdgeInsets.all(4),
-                          child: Icon(
-                            Icons.cloud_download_outlined,
-                            size: 14,
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ),
-                    if (downloading)
-                      const ColoredBox(
-                        color: Color(0x66000000),
-                        child: Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            selected
-                ? PrimaryGradientMask(
-                    child: Text(
-                      effect.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        color: Colors.white,
-                      ),
-                    ),
-                  )
-                : Text(
-                    effect.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                      color: AppColors.textDark,
-                  ),
-                ),
-              ],
-        ),
-      ),
-    );
-  }
-}
-
-/// List preview: paused on thumb until [playing], then muted loop in-tile.
+/// Show the thumbnail until selected, then loop the muted video.
 class _EffectLoopPreview extends StatefulWidget {
   const _EffectLoopPreview({
     required this.assetPath,

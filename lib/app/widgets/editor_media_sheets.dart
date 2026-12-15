@@ -7,7 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../models/models.dart';
 import '../services/effects_catalog_api.dart';
 import 'editTool_sheet.dart';
-import 'media_thumb.dart';
+import 'effects_grid.dart';
 
 /// CapCut-style Text sheet for video editor (same chrome as slideshow).
 class EditorTextToolSheet extends StatelessWidget {
@@ -336,7 +336,7 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
   }
 }
 
-/// Slideshow-matching Effects picker (horizontal FX thumbs).
+/// Video editor Effects picker.
 /// Local fallback (first 5) + remote Effects API items; download happens on select.
 class EditorEffectsPickerSheet extends StatefulWidget {
   const EditorEffectsPickerSheet({
@@ -425,84 +425,12 @@ class _EditorEffectsPickerSheetState extends State<EditorEffectsPickerSheet> {
               ),
             ),
             Expanded(
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                itemCount: effects.length + 1,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (context, i) {
-                  if (i == 0) {
-                    final noneSel = widget.selectedId == null;
-                    return _EffectTile(
-                      label: 'None',
-                      selected: noneSel,
-                      onTap: () => unawaited(_onTap(null)),
-                      child: const ColoredBox(
-                        color: Color(0xFF2C2C2E),
-                        child: Center(
-                          child: Icon(
-                            Icons.block,
-                            color: Colors.white54,
-                            size: 28,
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  final effect = effects[i - 1];
-                  final isSel = widget.selectedId == effect.id;
-                  final downloading = _downloadingId == effect.id;
-                  return _EffectTile(
-                    label: effect.name,
-                    selected: isSel,
-                    onTap: downloading
-                        ? () {}
-                        : () => unawaited(_onTap(effect)),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        MediaThumb(
-                          path: effect.thumbPath.isNotEmpty
-                              ? effect.thumbPath
-                              : (effect.remoteThumbUrl ?? ''),
-                          error: const ColoredBox(
-                            color: Colors.black,
-                            child: Icon(
-                              Icons.auto_awesome,
-                              color: Colors.white54,
-                            ),
-                          ),
-                        ),
-                        if (effect.isRemote && !downloading)
-                          const Align(
-                            alignment: Alignment.bottomRight,
-                            child: Padding(
-                              padding: EdgeInsets.all(4),
-                              child: Icon(
-                                Icons.cloud_download_outlined,
-                                size: 14,
-                                color: Colors.white70,
-                              ),
-                            ),
-                          ),
-                        if (downloading)
-                          const ColoredBox(
-                            color: Color(0x66000000),
-                            child: Center(
-                              child: SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
+              child: EffectsGrid(
+                effects: effects,
+                selectedId: widget.selectedId,
+                downloadingId: _downloadingId,
+                onSelect: (effect) => unawaited(_onTap(effect)),
+                onClear: () => unawaited(_onTap(null)),
               ),
             ),
           ],
@@ -626,74 +554,6 @@ class _MusicThumbTile extends StatelessWidget {
                       color: AppColors.textDark,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                    ),
-                  ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EffectTile extends StatelessWidget {
-  const _EffectTile({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    required this.child,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 88,
-        child: Column(
-          children: [
-            SizedBox(
-              width: 88,
-              height: 72,
-              child: PrimarySelectedBorder(
-                selected: selected,
-                borderRadius: 2,
-                width: 2,
-                backgroundColor: Colors.black,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: child,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            selected
-                ? PrimaryGradientMask(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        color: Colors.white,
-                      ),
-                    ),
-                  )
-                : Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                      color: AppColors.textDark,
                     ),
                   ),
           ],

@@ -282,6 +282,11 @@ class OverlayEffect {
         'effect_25',
         'effect_26',
         'effect_27',
+        'effect_28', // Club Lights
+        'effect_29', // Laser Line Glow
+        'effect_31', // Stage Beams
+        'effect_32', // Cute Hearts
+        'effect_37', // Gold Glimmer
       }.contains(id);
 
   OverlayEffect copyWithResolved({

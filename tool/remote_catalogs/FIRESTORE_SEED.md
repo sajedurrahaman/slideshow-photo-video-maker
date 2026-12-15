@@ -84,6 +84,13 @@ If deploy uses a custom domain, replace the base.
 
 ## Collection `effects`
 
+The 2.1-second overlay pack uses [effect_28 through effect_37](effects_28_37.json).
+Each top-level key is the document ID in `effects`. Each value contains
+the six fields read by the app. Files live in `hosting_public/effects/`.
+Run `python tool/generate_overlay_pack.py` with NumPy, Pillow and FFmpeg
+(libvpx-vp9) to regenerate the pack locally. Pass a number such as `28`
+to rebuild just one video and thumbnail. Rendering does not publish files.
+
 ### Document ID: `effect_06`
 | Field | Type | Value |
 |-------|------|-------|
@@ -255,7 +262,7 @@ If deploy uses a custom domain, replace the base.
 
 ## Collection `stickers` (Video editor → Sticker)
 
-The 13 bundled stickers and the Emoji tab stay local. The app appends remote
+The 13 bundled stickers stay local. The app appends remote
 stickers in ascending `order`, breaking ties by document ID. Android listens for
 Firestore updates while the tab is open. When the SDK is unavailable, the tab
 reads the same public collection over HTTPS when opened.
@@ -319,3 +326,28 @@ The app uses `imageUrl` if `thumbUrl` is absent. Use fresh filenames when
 replacing images because Hosting and the app cache them by URL.
 Set `enabled` to boolean `false` to hide a sticker. All catalog documents are
 publicly readable, including hidden entries. Client writes are denied.
+
+## Collection `emojis` (Video editor → Emoji)
+
+[Firestore](https://console.firebase.google.com/project/clipcraft-image-slider-maker/firestore/databases/-default-/data/~2Femojis)
+holds one document per category. The keys of the [catalog snapshot](emojis.json)
+are the document IDs. The app fetches these documents when the Emoji tab first
+opens. Recent keeps the last 32 selected IDs on the device.
+
+- The categories in display order are `smileys`, `people`, `animals`, `food`,
+  `travel`, `activities`, `objects`, `symbols`, `flags` and `classic`.
+- Each document has a display `name`, numeric `order`, boolean `enabled` and
+  ordered `packs`. Each pack has an HTTPS `url` and an ordered `items` array.
+- Each item has a unique `id` (the emoji sequence or a Classic ID) and a
+  searchable `name`. Set `base` to the parent ID to show a variant on long
+  press. Set `enabled` to false on a category or an item to hide it.
+- The 88 [Hosting packs](../../hosting_public/emojis/) map IDs to base64 PNGs,
+  up to 48 per file. For a replacement pack, use a fresh filename, deploy
+  Hosting, verify the URL and then update the Firestore document. The app
+  downloads and caches packs by URL as needed.
+
+The catalog contains 3,963 [Unicode 18 emoji sequences](https://unicode.org/Public/18.0.0/emoji/emoji-test.txt)
+including 2,040 skin tone variants, plus 29 original Classic images. See the
+[Noto Emoji and Unicode notices](../../hosting_public/emojis/NOTICE.txt).
+
+![Emoji tab](emoji_preview.png)

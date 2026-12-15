@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
+import '../services/emoji_catalog_api.dart';
 import '../services/sticker_catalog_api.dart';
 import 'video_catalog.dart';
+import 'video_emoji_picker.dart';
 
 class _Sticker {
   const _Sticker.local(String filename, this.name, this.category)
@@ -84,12 +86,14 @@ class VideoStickerSheet extends StatefulWidget {
     required this.expanded,
     required this.onExpand,
     this.watchRemote = StickerCatalogApi.watch,
+    this.watchEmojis = EmojiCatalogApi.watch,
   });
 
   final VoidCallback onClear, onCancel, onConfirm, onExpand;
   final bool expanded;
   final ValueChanged<ImageProvider> onSelected;
   final Stream<List<RemoteSticker>> Function() watchRemote;
+  final Stream<EmojiCatalog> Function() watchEmojis;
 
   @override
   State<VideoStickerSheet> createState() => _VideoStickerSheetState();
@@ -100,6 +104,7 @@ class _VideoStickerSheetState extends State<VideoStickerSheet> {
   final _pending = <String>{};
   int _generation = 0;
   int _tab = 0;
+  bool _openedEmojis = false;
   String? _selected;
 
   void _place(String id, ImageProvider image) {
@@ -140,17 +145,19 @@ class _VideoStickerSheetState extends State<VideoStickerSheet> {
     }
   }
 
+  void _clear() {
+    setState(() {
+      _generation++;
+      _pending.clear();
+      _selected = null;
+    });
+    widget.onClear();
+  }
+
   Widget _none() => Semantics(
     button: true,
     child: InkWell(
-      onTap: () {
-        setState(() {
-          _generation++;
-          _pending.clear();
-          _selected = null;
-        });
-        widget.onClear();
-      },
+      onTap: _clear,
       borderRadius: BorderRadius.circular(9),
       child: Ink(
         decoration: BoxDecoration(
@@ -231,40 +238,6 @@ class _VideoStickerSheetState extends State<VideoStickerSheet> {
     );
   }
 
-  Widget _emojis() => GridView.builder(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: 4,
-      mainAxisExtent: 76,
-      crossAxisSpacing: 9,
-      mainAxisSpacing: 8,
-    ),
-    itemCount: 30,
-    itemBuilder: (context, i) {
-      if (i == 0) return _none();
-      final path =
-          'assets/images/editor/emojis/emoji_${i.toString().padLeft(2, '0')}.png';
-      return InkWell(
-        key: ValueKey(path),
-        onTap: () => _place(path, AssetImage(path)),
-        child: PrimarySelectedBorder(
-          selected: _selected == path,
-          borderRadius: 9,
-          width: 2,
-          unselectedWidth: 0,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Image.asset(
-              path,
-              fit: BoxFit.contain,
-              semanticLabel: 'Emoji $i',
-            ),
-          ),
-        ),
-      );
-    },
-  );
-
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -280,6 +253,7 @@ class _VideoStickerSheetState extends State<VideoStickerSheet> {
                 _generation++;
                 _pending.clear();
                 _tab = tab;
+                if (tab == 1) _openedEmojis = true;
               });
             },
             expanded: widget.expanded,
@@ -290,7 +264,16 @@ class _VideoStickerSheetState extends State<VideoStickerSheet> {
           Expanded(
             child: IndexedStack(
               index: _tab,
-              children: [_stickers(), _emojis()],
+              children: [
+                _stickers(),
+                if (_openedEmojis)
+                  VideoEmojiPicker(
+                    watch: widget.watchEmojis,
+                    selectedId: _selected,
+                    onSelected: _place,
+                    onClear: _clear,
+                  ),
+              ],
             ),
           ),
         ],

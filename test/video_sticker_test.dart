@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clip_craft_slideshow/app/services/emoji_catalog_api.dart';
 import 'package:clip_craft_slideshow/app/services/sticker_catalog_api.dart';
 import 'package:clip_craft_slideshow/app/widgets/video_sticker_sheet.dart';
 import 'package:flutter/material.dart';
@@ -46,6 +47,11 @@ Widget _sheet(
           onCancel: () {},
           onConfirm: () {},
           watchRemote: watch,
+          watchEmojis: () => Stream.value(
+            EmojiCatalog(const [
+              EmojiSection('smileys', 'Smileys & Emotions', []),
+            ]),
+          ),
           onClear: selected.clear,
           onSelected: selected.add,
         ),
@@ -198,10 +204,7 @@ void main() {
       await tester.tap(find.text('Emoji'));
       await tester.pumpAndSettle();
       expect(find.text('Neon & Aesthetic'), findsNothing);
-      expect(
-        find.byKey(const ValueKey('assets/images/editor/emojis/emoji_01.png')),
-        findsOneWidget,
-      );
+      expect(find.text('Smileys & Emotions'), findsOneWidget);
       await tester.tap(find.text('Sticker'));
       await tester.pumpAndSettle();
       expect(find.text('Orbit'), findsOneWidget);

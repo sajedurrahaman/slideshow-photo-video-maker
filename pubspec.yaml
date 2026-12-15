@@ -77,6 +77,6 @@ flutter:
     - assets/images/editor/photo_tools/
     - assets/images/editor/music_tools/
     - assets/images/editor/stickers/
-    - assets/images/editor/emojis/
+    - hosting_public/emojis/NOTICE.txt
     - assets/images/editor/transitions/
     - assets/lottie/
