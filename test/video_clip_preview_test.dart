@@ -1,0 +1,471 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:clip_craft_slideshow/app/models/models.dart';
+import 'package:clip_craft_slideshow/app/screens/video_editor_screen.dart';
+import 'package:clip_craft_slideshow/app/services/effects_catalog_api.dart';
+import 'package:clip_craft_slideshow/app/widgets/editor_media_sheets.dart';
+import 'package:clip_craft_slideshow/app/widgets/effects_grid.dart';
+import 'package:clip_craft_slideshow/app/widgets/preparing_preview_overlay.dart';
+import 'package:clip_craft_slideshow/app/widgets/video_canvas.dart';
+import 'package:clip_craft_slideshow/app/widgets/video_transition.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+// ignore: depend_on_referenced_packages
+import 'package:video_player_platform_interface/video_player_platform_interface.dart';
+
+class _PreviewPlatform extends VideoPlayerPlatform {
+  _PreviewPlatform({this.failStandby = false});
+
+  final bool failStandby;
+  final opened = <String>[];
+  final played = <int>[];
+  final disposed = <int>[];
+  final positions = <int, Duration>{};
+  final _events = <int, StreamController<VideoEvent>>{};
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<int> createWithOptions(VideoCreationOptions options) async {
+    final path = Uri.parse(options.dataSource.uri!).path;
+    opened.add(path);
+    final id = opened.length;
+    _events[id] = StreamController<VideoEvent>(onCancel: () async {});
+    if (id == 1) {
+      initializePlayer(id);
+    } else if (id == 2 && failStandby) {
+      _events[id]!.addError(
+        PlatformException(code: 'decoder', message: 'Decoder unavailable'),
+      );
+    }
+    return id;
+  }
+
+  void initializePlayer(int id) {
+    final portrait = opened[id - 1] == '/portrait.mp4';
+    _events[id]!.add(
+      VideoEvent(
+        eventType: VideoEventType.initialized,
+        size: portrait ? const Size(1080, 1920) : const Size(1920, 1080),
+        duration: Duration(seconds: portrait ? 2 : 3),
+      ),
+    );
+  }
+
+  void completePlayer(int id) {
+    _events[id]!.add(VideoEvent(eventType: VideoEventType.completed));
+  }
+
+  @override
+  Stream<VideoEvent> videoEventsFor(int playerId) => _events[playerId]!.stream;
+
+  @override
+  Future<void> dispose(int playerId) async {
+    disposed.add(playerId);
+    unawaited(_events.remove(playerId)?.close());
+  }
+
+  @override
+  Future<void> play(int playerId) async => played.add(playerId);
+
+  @override
+  Future<void> pause(int playerId) async {}
+
+  @override
+  Future<void> seekTo(int playerId, Duration position) async {
+    positions[playerId] = position;
+  }
+
+  @override
+  Future<Duration> getPosition(int playerId) async =>
+      positions[playerId] ?? Duration.zero;
+
+  @override
+  Future<void> setLooping(int playerId, bool looping) async {}
+
+  @override
+  Future<void> setVolume(int playerId, double volume) async {}
+
+  @override
+  Future<void> setPlaybackSpeed(int playerId, double speed) async {}
+
+  @override
+  Widget buildViewWithOptions(VideoViewOptions options) =>
+      SizedBox.expand(key: ValueKey('player-${options.playerId}'));
+}
+
+const _portraitPath = '/portrait.mp4';
+const _landscapePath = '/landscape.mp4';
+
+Future<void> _openEditor(WidgetTester tester, _PreviewPlatform platform) async {
+  final original = VideoPlayerPlatform.instance;
+  VideoPlayerPlatform.instance = platform;
+  addTearDown(() => VideoPlayerPlatform.instance = original);
+  tester.view.physicalSize = const Size(1080, 2460);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('flutter.arthenica.com/ffmpeg_kit_event'),
+    (_) async => null,
+  );
+  await tester.pumpWidget(
+    const MaterialApp(
+      home: VideoEditorScreen(videoPaths: [_portraitPath, _landscapePath]),
+    ),
+  );
+  await tester.pump();
+}
+
+Finder _player(int id) => find.byKey(ValueKey('player-$id'));
+
+void _expectPreview(int id) {
+  expect(_player(id), findsOneWidget);
+  expect(find.byType(PreparingPreviewOverlay), findsNothing);
+}
+
+Future<void> _selectTransition(WidgetTester tester, String name) async {
+  final effect = localTransitions.firstWhere((item) => item.name == name);
+  final cache = Directory.systemTemp.createTempSync('cut-preview-');
+  addTearDown(() => cache.deleteSync(recursive: true));
+  final base = effect.assetPath.split('/').last.split('.').first;
+  final frames = Directory(
+    '${cache.path}/clipcraft_effect_frames_${effect.id}_${base}_360x360_v10_webm',
+  )..createSync();
+  File('${frames.path}/effect_00001.png')
+      .writeAsBytesSync(img.encodePng(img.Image(width: 2, height: 2)));
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('plugins.flutter.io/path_provider'),
+    (_) async => cache.path,
+  );
+  final grid = find.byType(EffectsGrid);
+  expect(tester.widget<EffectsGrid>(grid).effects.take(5), localTransitions);
+  await tester.runAsync(() async {
+    await tester.tap(find.text(name));
+  });
+  for (var i = 0; i < 50; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+    if (tester.widget<EffectsGrid>(grid).selectedId == effect.id) return;
+  }
+  fail('Transition did not finish loading');
+}
+
+void main() {
+  testWidgets(
+    'Transition grid shows only five bundled videos with Firestore populated',
+    (tester) async {
+      final loaded = EffectsCatalogApi.loaded;
+      final remote = EffectsCatalogApi.remote;
+      final error = EffectsCatalogApi.lastError;
+      addTearDown(() {
+        EffectsCatalogApi.loaded = loaded;
+        EffectsCatalogApi.remote = remote;
+        EffectsCatalogApi.lastError = error;
+      });
+      EffectsCatalogApi.loaded = true;
+      EffectsCatalogApi.lastError = null;
+      EffectsCatalogApi.remote = const [
+        OverlayEffect(
+          id: 'effect_07',
+          name: 'Sparkles',
+          assetPath: '',
+          thumbPath: '',
+          isRemote: true,
+          remoteVideoUrl: 'https://example.com/sparkles.webm',
+        ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TransitionSheet(
+              value: (video: null, seconds: 1.4),
+              maxSeconds: 1.4,
+              applyAll: false,
+              onApplyAll: (_) {},
+              onChange: (_) {},
+              onPreview: () {},
+              onClose: () {},
+              onConfirm: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final grid = tester.widget<EffectsGrid>(find.byType(EffectsGrid));
+      expect(grid.effects.map((effect) => effect.name), [
+        'Heart Burst',
+        'Flare',
+        'Flash',
+        'Gold Rush',
+        'Iris',
+      ]);
+      for (final effect in grid.effects) {
+        expect(effect.isBundledAsset, isTrue);
+        expect(File(effect.assetPath).lengthSync(), greaterThan(0));
+        expect(File(effect.thumbPath).lengthSync(), greaterThan(0));
+      }
+      expect(find.text('Sparkles'), findsNothing);
+      expect(find.byIcon(Icons.cloud_download_outlined), findsNothing);
+      expect(tester.widget<Slider>(find.byType(Slider)).max, 1.4);
+    },
+  );
+
+  testWidgets('Playback cuts to the preloaded clip and can replay both clips', (
+    tester,
+  ) async {
+    final platform = _PreviewPlatform();
+    await _openEditor(tester, platform);
+    expect(platform.opened, [_portraitPath, _landscapePath]);
+    _expectPreview(1);
+    final projectRect = tester.getRect(find.byType(VideoCanvas));
+
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await tester.pump();
+    platform.completePlayer(1);
+    await tester.pump();
+    _expectPreview(1);
+    expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+
+    platform.initializePlayer(2);
+    await tester.pump();
+    _expectPreview(2);
+    expect(tester.getRect(find.byType(VideoCanvas)), projectRect);
+    expect(tester.getSize(_player(2)).aspectRatio, closeTo(16 / 9, 0.001));
+    expect(platform.played, [1, 2]);
+
+    platform.completePlayer(2);
+    await tester.pump();
+    _expectPreview(2);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await tester.pump();
+    _expectPreview(1);
+    expect(platform.played, [1, 2, 1]);
+    expect(platform.opened, [_portraitPath, _landscapePath]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(platform.disposed, unorderedEquals([1, 2]));
+  });
+
+  testWidgets('Scrubbing crosses the cut in either direction while paused', (
+    tester,
+  ) async {
+    final platform = _PreviewPlatform();
+    await _openEditor(tester, platform);
+    final strip = tester
+        .widget<ListView>(
+          find.byWidgetPredicate(
+            (widget) => widget is ListView && widget.controller != null,
+          ),
+        )
+        .controller!;
+    final pixelsPerSecond = 44 * 360 / 390;
+
+    strip.jumpTo(2.5 * pixelsPerSecond);
+    await tester.pump(const Duration(milliseconds: 60));
+    _expectPreview(1);
+
+    strip.jumpTo(2.75 * pixelsPerSecond);
+    await tester.pump(const Duration(milliseconds: 60));
+    _expectPreview(1);
+
+    platform.initializePlayer(2);
+    await tester.pump();
+    _expectPreview(2);
+    expect(platform.positions[2], const Duration(milliseconds: 750));
+
+    strip.jumpTo(pixelsPerSecond);
+    await tester.pump(const Duration(milliseconds: 60));
+    _expectPreview(1);
+    expect(platform.positions[1], const Duration(seconds: 1));
+    expect(platform.played, isEmpty);
+    expect(platform.opened, [_portraitPath, _landscapePath]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Timeline effect stays on the canvas across a mixed-ratio cut', (
+    tester,
+  ) async {
+    final cache = Directory.systemTemp.createTempSync('clip-effect-preview-');
+    addTearDown(() => cache.deleteSync(recursive: true));
+    final frames = Directory(
+      '${cache.path}/clipcraft_effect_frames_effect_01_effect_01_sakura_v2_506x900_v11_glow',
+    )..createSync();
+    for (var i = 1; i <= 4; i++) {
+      final frame = img.Image(width: 2, height: 2)
+        ..setPixelRgb(0, 0, i * 50, 0, 0);
+      File('${frames.path}/effect_0000$i.png')
+          .writeAsBytesSync(img.encodePng(frame));
+    }
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (_) async => cache.path,
+    );
+
+    final platform = _PreviewPlatform();
+    await _openEditor(tester, platform);
+    platform.initializePlayer(2);
+    await tester.pump();
+    await tester.tap(find.text('Effects'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Sakura'));
+      await tester.pump();
+    });
+
+    final effect = find.byKey(const ValueKey('timeline-effect-preview'));
+    final paint = find.descendant(
+      of: effect,
+      matching: find.byType(CustomPaint),
+    );
+    for (var i = 0; i < 30 && paint.evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(paint, findsOneWidget);
+    final effectState = tester.state(effect);
+    final firstPainter = tester.widget<CustomPaint>(paint).painter!;
+    final canvas = find.byType(VideoCanvas);
+    expect(tester.getRect(effect), tester.getRect(canvas));
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(EditorEffectsPickerSheet),
+        matching: find.byIcon(Icons.check),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await tester.pump();
+    platform.completePlayer(1);
+    await tester.pump();
+
+    _expectPreview(2);
+    expect(platform.played, [1, 2]);
+    expect(tester.state(effect), same(effectState));
+    expect(tester.getRect(paint), tester.getRect(canvas));
+    expect(
+      tester.widget<CustomPaint>(paint).painter!.shouldRepaint(firstPainter),
+      isTrue,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Cut picker previews both sides and saves a transition', (
+    tester,
+  ) async {
+    final platform = _PreviewPlatform();
+    await _openEditor(tester, platform);
+    platform.initializePlayer(2);
+    await tester.pump();
+    await tester.tap(find.byType(CutMarker));
+    await tester.pump();
+    expect(find.text('Transition'), findsOneWidget);
+    await _selectTransition(tester, 'Flare');
+    await tester.pump();
+    expect(platform.positions[1], const Duration(milliseconds: 1150));
+    platform.completePlayer(1);
+    await tester.pump();
+    _expectPreview(2);
+    expect(
+      tester.widget<CutOverlay>(find.byType(CutOverlay)).video.effect.name,
+      'Flare',
+    );
+    platform.positions[2] = const Duration(seconds: 1);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(CutOverlay), findsNothing);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pump();
+    expect(tester.widget<CutMarker>(find.byType(CutMarker)).selected, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Split preserves duration and creates an independent junction', (
+    tester,
+  ) async {
+    final platform = _PreviewPlatform();
+    await _openEditor(tester, platform);
+    platform.initializePlayer(2);
+    await tester.pump();
+    final strip = tester
+        .widget<ListView>(
+          find.byWidgetPredicate(
+            (widget) => widget is ListView && widget.controller != null,
+          ),
+        )
+        .controller!;
+    strip.jumpTo(44 * 360 / 390);
+    await tester.pump(const Duration(milliseconds: 60));
+    final before = strip.position.maxScrollExtent;
+    await tester.tap(find.text('Edit'));
+    await tester.pump();
+    await tester.tap(find.text('Split'));
+    await tester.pump();
+    expect(strip.position.maxScrollExtent, closeTo(before, .01));
+    final markers = find.byType(CutMarker);
+    expect(markers, findsNWidgets(2));
+    await tester.tap(markers.first);
+    await tester.pump();
+    await _selectTransition(tester, 'Flash');
+    await tester.pump();
+    final starts = platform.played.length;
+    platform.positions[1] = const Duration(seconds: 1);
+    await tester.pump(const Duration(milliseconds: 150));
+    // The preview clock may run in the real I/O zone used to load frames.
+    for (var i = 0; i < 30 && find.byType(CutOverlay).evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(
+      tester.widget<CutOverlay>(find.byType(CutOverlay)).video.effect.name,
+      'Flash',
+    );
+    expect(platform.played.length, starts);
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pump();
+    expect(tester.widget<CutMarker>(markers.first).selected, isTrue);
+    expect(tester.widget<CutMarker>(markers.last).selected, isFalse);
+    await tester.tap(markers.first);
+    await tester.pump();
+    await tester.tap(find.text('Apply to all'));
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pump();
+    expect(tester.widget<CutMarker>(markers.last).selected, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Decoder retry keeps the preview canvas visible', (tester) async {
+    final platform = _PreviewPlatform(failStandby: true);
+    await _openEditor(tester, platform);
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await tester.pump();
+    platform.completePlayer(1);
+    await tester.pump();
+
+    expect(platform.opened, [_portraitPath, _landscapePath, _landscapePath]);
+    expect(platform.disposed, containsAll([1, 2]));
+    expect(find.byType(VideoCanvas), findsOneWidget);
+    expect(find.byType(PreparingPreviewOverlay), findsNothing);
+
+    platform.initializePlayer(3);
+    await tester.pump();
+    _expectPreview(3);
+    expect(platform.played, [1, 3]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

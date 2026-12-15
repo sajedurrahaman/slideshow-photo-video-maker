@@ -36,6 +36,7 @@ import '../widgets/video_canvas.dart';
 import '../widgets/video_filter_sheet.dart';
 import '../widgets/video_grade_preview.dart';
 import '../widgets/video_sticker_sheet.dart';
+import '../widgets/video_transition.dart';
 import 'video_resize_screen.dart';
 
 enum VideoEditorTool {
@@ -50,7 +51,7 @@ enum VideoEditorTool {
 }
 
 /// Tools shown when a timeline clip is selected (CapCut-style).
-enum _ClipEditTool { volume, animation, delete, speed, crop, replace }
+enum _ClipEditTool { split, volume, animation, delete, speed, crop, replace }
 
 enum _VideoAnimPhase { inAnimation, outAnimation }
 
@@ -93,7 +94,20 @@ class VideoEditorScreen extends StatefulWidget {
 
 class _VideoEditorScreenState extends State<VideoEditorScreen> {
   late List<String> _clips;
+  static const CutTransition _noCut = (video: null, seconds: 1.4);
+  final _cuts = <CutTransition>[];
+  int? _editingCut;
+  int _cutRequest = 0;
+  bool _applyAllCuts = false;
+  CutTransition _draftCut = _noCut;
   VideoPlayerController? _controller;
+  String? _previewClipPath;
+  (Size, String?)? _heldPreviewFrame;
+  // Keep at most one extra decoder for a cut to an adjacent clip.
+  (String, Future<VideoPlayerController?>)? _standbyPreview;
+  bool _canPreloadPreview = true;
+  Future<void> _previewLoadChain = Future.value();
+  int _clipLoadGen = 0;
   int _activeIndex = 0;
 
   /// Null = deselected (initial). Selected → CapCut white handles + clip tools bar.
@@ -182,6 +196,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   bool get _playButtonEnabled {
+    if (_loadingClip) return _playing;
     if (!_ready || _animPreviewLoading || _speedPreviewLoading) return false;
     // After speed change, stay disabled until prepare finishes (even if sheet closed).
     if (!_speedPreviewReady) return false;
@@ -200,6 +215,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   void _ensureTrimSlots() {
+    while (_cuts.length < _clips.length - 1) {
+      _cuts.add(_noCut);
+    }
     while (_clipTrimIn.length < _clips.length) {
       _clipTrimIn.add(null);
       _clipTrimOut.add(null);
@@ -279,12 +297,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   /// Duration-based max (20s → 1.5x). While Speed sheet open, live draft drives strip.
   double _speedFor(int index) {
     _ensureTrimSlots();
-    final maxS = _ClipSpeedLimits.selectMax(_sourceSpan(index));
     if (_speedSheetOpen && _selectedClipIndex == index) {
+      final maxS = _ClipSpeedLimits.selectMax(_sourceSpan(index));
       return _speedDraft.clamp(_ClipSpeedLimits.minSpeed, maxS);
     }
     if (index < 0 || index >= _clipSpeeds.length) return 1.0;
-    return _clipSpeeds[index].clamp(_ClipSpeedLimits.minSpeed, maxS);
+    // Splitting a fast clip must preserve the committed rate on both halves.
+    return _clipSpeeds[index].clamp(_ClipSpeedLimits.minSpeed, 100.0);
   }
 
   /// Preview rate matches timeline speed (clamped to device-safe range).
@@ -333,8 +352,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
-  double _aspectW = 9;
-  double _aspectH = 16;
+  AspectPreset? _aspectPreset;
+  // The first clip sets the project format, including across playback cuts.
+  final Map<String, double> _sourceRatios = {};
+  double get _originalRatio => _sourceRatios[_clips.first] ?? 9 / 16;
   bool _expandedFilters = false;
   VideoGrade _savedGrade = const VideoGrade();
   VideoGrade _draftGrade = const VideoGrade();
@@ -402,6 +423,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   /// Clip Edit / Music / Effects / Text tools open — AppBar back + Export hide.
   /// Ratio / Background keep Export (CapCut canvas tools).
   bool get _navbarToolActive =>
+      _editingCut != null ||
       _selectedClipIndex != null ||
       _musicToolsOpen ||
       _effectsToolsOpen ||
@@ -415,13 +437,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _tool == VideoEditorTool.music ||
       _tool == VideoEditorTool.effects;
   bool _loadingClip = false;
-  bool _preparingProxy = false;
 
   final _stripController = ScrollController();
   bool _syncingStrip = false;
   bool _userScrubbing = false;
   Timer? _scrubTimer;
   double _lastScrubSec = -1;
+  double? _scrubPositionSec;
   DateTime? _lastUiTick;
 
   /// Bumps on each play/pause so a stale async play branch can't resume video
@@ -478,8 +500,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       return;
     }
     _stripController.addListener(_onStripScroll);
-    // Load active clip first — never open a second VideoPlayer on the same file
-    // (Oppo/MediaCodec OOM when probe + preview fight for the decoder).
     unawaited(_bootstrapClips());
     unawaited(_refreshRemoteCatalogs());
   }
@@ -495,7 +515,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   Future<void> _bootstrapClips() async {
     await _loadClip(0);
     if (!mounted) return;
-    // Other clips: duration via FFprobe only (no VideoPlayer).
     for (var i = 1; i < _clips.length; i++) {
       await _probeDurationOnly(_clips[i]);
       if (!mounted) return;
@@ -512,7 +531,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     _textFocusNode.dispose();
     _textOverlays.dispose();
     _controller?.removeListener(_onVideoTick);
-    _controller?.dispose();
+    unawaited(_disposePreviewPlayer(_controller));
+    unawaited(_discardStandbyPreview());
     unawaited(_bgmPlayer.dispose());
     _stopRevealOverlay();
     _revealFrameTick.dispose();
@@ -532,7 +552,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       final session = await FFprobeKit.getMediaInformation(path);
       final info = session.getMediaInformation();
       final sec = double.tryParse(info?.getDuration() ?? '') ?? 1.0;
-      _clipDurationSec[path] = math.max(0.1, sec);
+      _clipDurationSec.putIfAbsent(path, () => math.max(0.1, sec));
       // Filmstrip starts after preview opens — don't compete with player/proxy.
     } catch (_) {
       _clipDurationSec[path] = _clipDurationSec[path] ?? 1.0;
@@ -654,132 +674,270 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     });
   }
 
-  Future<bool> _openPlayer(
+  Future<VideoPlayerController?> _openPreviewPlayer(
     String path, {
-    required Duration seekTo,
-    required String originalPath,
+    Duration warmAt = Duration.zero,
   }) async {
-    final next = VideoPlayerController.file(File(path));
+    final player = VideoPlayerController.file(File(path));
     try {
-      await next.initialize();
-      if (!mounted) {
-        await next.dispose();
-        return false;
+      await player.initialize().timeout(const Duration(seconds: 8));
+      if (mounted && player.value.isInitialized) {
+        if (warmAt > Duration.zero && warmAt < player.value.duration) {
+          await player.seekTo(warmAt);
+        }
+        return player;
       }
-      next.addListener(_onVideoTick);
-      _controller = next;
-      final dur = next.value.duration;
-      _clipDurationSec[originalPath] = math.max(
-        0.1,
-        dur.inMilliseconds / 1000.0,
-      );
-      unawaited(_ensureFilmstrip(originalPath));
-      if (seekTo > Duration.zero && seekTo < dur) {
-        await next.seekTo(seekTo);
-      }
-      await next.setVolume(_volumeFor(_activeIndex));
-      await next.setPlaybackSpeed(
-        _previewPlaybackRate(_speedFor(_activeIndex)),
-      );
-      setState(() {
-        _ready = true;
-        _preparingProxy = false;
-        _duration = dur;
-        _position = next.value.position;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _syncStripToPlayhead();
-      });
-      return true;
     } catch (_) {
-      try {
-        await next.dispose();
-      } catch (_) {}
-      return false;
+      // A spare decoder may be unavailable. The active load can retry.
+    }
+    await _disposePreviewPlayer(player);
+    return null;
+  }
+
+  Future<void> _disposePreviewPlayer(VideoPlayerController? player) async {
+    try {
+      await player?.dispose();
+    } catch (_) {
+      // The platform may already have released a failed decoder.
     }
   }
 
-  Future<void> _loadClip(int index, {Duration seekTo = Duration.zero}) async {
-    if (index < 0 || index >= _clips.length) return;
-    if (_loadingClip) return;
-    _loadingClip = true;
-    final original = _clips[index];
-    final old = _controller;
-    old?.removeListener(_onVideoTick);
-    setState(() {
-      _ready = false;
-      _playing = false;
-      _preparingProxy = false;
-      _activeIndex = index;
-      _position = seekTo;
-      _duration = Duration.zero;
-    });
-    try {
-      await old?.dispose();
-    } catch (_) {}
-    _controller = null;
+  Future<void> _discardStandbyPreview() async {
+    final standby = _standbyPreview;
+    _standbyPreview = null;
+    if (standby != null) await _disposePreviewPlayer(await standby.$2);
+  }
 
-    try {
-      // Probe in parallel with open — don't block first frame on ffprobe alone.
-      final probe = _probeDurationOnly(original);
+  Future<T> _queuePreviewLoad<T>(Future<T> Function() load) {
+    final job = _previewLoadChain.then((_) => load());
+    _previewLoadChain = job.then((_) {}, onError: (_) {});
+    return job;
+  }
 
-      // CapCut: open original immediately. Proxy only if decoder rejects it.
-      if (await _openPlayer(original, seekTo: seekTo, originalPath: original)) {
-        await probe;
-        final durSec =
-            _clipDurationSec[original] ?? _duration.inMilliseconds / 1000.0;
-        if (durSec > _maxClipSec + 0.5) {
-          await _controller?.dispose();
-          _controller = null;
-          if (!mounted) return;
-          setState(() => _ready = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Please select a video of 5 minutes or less.'),
-            ),
-          );
-        }
-        return;
-      }
-
-      await probe;
-      if (!mounted) return;
-      final durSec = _clipDurationSec[original] ?? 0;
-      if (durSec > _maxClipSec + 0.5) {
-        setState(() => _ready = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Please select a video of 5 minutes or less.'),
-          ),
-        );
-        return;
-      }
-
-      // Hardware decode failed → light proxy (shown as Preparing preview…).
-      setState(() => _preparingProxy = true);
-      final proxy = await _ensurePreviewProxy(original);
-      if (!mounted) return;
-      if (proxy != null &&
-          await _openPlayer(proxy, seekTo: seekTo, originalPath: original)) {
-        return;
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _ready = false;
-        _preparingProxy = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not prepare this video for preview.'),
-        ),
-      );
-    } finally {
-      _loadingClip = false;
-      if (mounted && _preparingProxy && !_ready) {
-        setState(() => _preparingProxy = false);
+  Future<void> _warmAdjacentPreview() async {
+    if (!mounted || !_ready || _loadingClip || !_canPreloadPreview) return;
+    // Adjacent split segments reuse the same player. Warm the next file.
+    var next = _activeIndex + 1;
+    while (next < _clips.length && _clips[next] == _previewClipPath) {
+      next++;
+    }
+    if (next == _clips.length) {
+      next = _activeIndex - 1;
+      while (next >= 0 && _clips[next] == _previewClipPath) {
+        next--;
       }
     }
+    final path = next >= 0 ? _clips[next] : null;
+    if (path != null && path == _standbyPreview?.$1) return;
+
+    await _discardStandbyPreview();
+    if (!mounted || _loadingClip || path == null || path == _previewClipPath) {
+      return;
+    }
+    _standbyPreview = (
+      path,
+      _openPreviewPlayer(
+        _previewProxyPath[path] ?? path,
+        warmAt: Duration(milliseconds: (_trimIn(next) * 1000).round()),
+      ),
+    );
+  }
+
+  Future<bool> _loadClip(
+    int index, {
+    Duration? seekTo,
+    bool fromScrub = false,
+  }) {
+    if (index < 0 || index >= _clips.length || !mounted) {
+      return Future.value(false);
+    }
+    final path = _clips[index];
+    final gen = ++_clipLoadGen;
+    _loadingClip = true;
+    return _queuePreviewLoad(() async {
+      bool current() =>
+          mounted &&
+          gen == _clipLoadGen &&
+          index < _clips.length &&
+          _clips[index] == path;
+
+      try {
+        if (!current()) return false;
+        return await _switchPreviewClip(
+          index,
+          path,
+          seekTo ?? Duration(milliseconds: (_trimIn(index) * 1000).round()),
+          current,
+          fromScrub: fromScrub,
+        );
+      } finally {
+        if (mounted && gen == _clipLoadGen) {
+          setState(() => _loadingClip = false);
+          unawaited(_queuePreviewLoad(_warmAdjacentPreview));
+        }
+      }
+    });
+  }
+
+  Future<bool> _switchPreviewClip(
+    int index,
+    String path,
+    Duration seekTo,
+    bool Function() current, {
+    required bool fromScrub,
+  }) async {
+    final old = _controller;
+    final oldPath = _previewClipPath;
+    final probe = _probeDurationOnly(path);
+    VideoPlayerController? incoming;
+    try {
+      if (old?.value.isPlaying ?? false) await old!.pause();
+      if (!current()) return false;
+
+      if (oldPath == path && (old?.value.isInitialized ?? false)) {
+        // Repeated uses of the same source can share the current texture.
+        incoming = old;
+      } else if (_standbyPreview case (final standbyPath, final standby)
+          when standbyPath == path) {
+        _standbyPreview = null;
+        incoming = await standby;
+        if (incoming != null && !incoming.value.isInitialized) {
+          await _disposePreviewPlayer(incoming);
+          incoming = null;
+        }
+      } else if (_canPreloadPreview || old == null) {
+        await _discardStandbyPreview();
+        if (!current()) return false;
+        incoming = await _openPreviewPlayer(_previewProxyPath[path] ?? path);
+      }
+      if (!current()) return false;
+
+      if (incoming == null && old != null) {
+        // Some devices can only open one decoder for these clips.
+        if (_bgmPlayer.playing) unawaited(_pauseBgm());
+        final frames = _filmstripFrames[oldPath];
+        final frameIndex = (_position.inMilliseconds * _filmstripFps / 1000)
+            .floor();
+        final frame = frames == null || frames.isEmpty
+            ? null
+            : frames[frameIndex.clamp(0, frames.length - 1)];
+        if (frame != null && mounted) {
+          await precacheImage(
+            FileImage(File(frame)),
+            context,
+            onError: (_, _) {},
+          );
+          if (!current()) return false;
+        }
+        old.removeListener(_onVideoTick);
+        setState(() {
+          _heldPreviewFrame = (old.value.size, frame);
+          _controller = null;
+          _ready = false;
+        });
+        await _disposePreviewPlayer(old);
+        if (!current()) return false;
+        incoming = await _openPreviewPlayer(_previewProxyPath[path] ?? path);
+        if (!current()) return false;
+        if (incoming != null) _canPreloadPreview = false;
+      }
+
+      if (incoming == null) await probe;
+      if (!current()) return false;
+      final durationSec = incoming == null
+          ? _clipDurationSec[path] ?? 0
+          : incoming.value.duration.inMilliseconds / 1000.0;
+      if (durationSec > _maxClipSec + 0.5) {
+        _showPreviewError('Please select a video of 5 minutes or less.');
+        return false;
+      }
+      if (incoming == null) {
+        final proxy = await _ensurePreviewProxy(path);
+        if (!current()) return false;
+        if (proxy != null) incoming = await _openPreviewPlayer(proxy);
+        if (!current()) return false;
+      }
+
+      final next = incoming;
+      if (next == null) {
+        _showPreviewError('Could not prepare this video for preview.');
+        return false;
+      }
+
+      final duration = next.value.duration;
+      final size = next.value.size;
+      if (!size.isEmpty && size.isFinite) {
+        _sourceRatios[path] = size.aspectRatio;
+      }
+      _clipDurationSec[path] = math.max(0.1, duration.inMilliseconds / 1000.0);
+      final target = _previewSeekPosition(seekTo, duration);
+      if (target != next.value.position) await next.seekTo(target);
+      final volume = _volumeFor(index);
+      if (next.value.volume != volume) await next.setVolume(volume);
+      final speed = _previewPlaybackRate(_speedFor(index));
+      if (next.value.playbackSpeed != speed) await next.setPlaybackSpeed(speed);
+      if (!current()) return false;
+
+      if (!identical(next, _controller)) {
+        final outgoing = _controller;
+        outgoing?.removeListener(_onVideoTick);
+        next.addListener(_onVideoTick);
+        if (outgoing != null && oldPath != null) {
+          _standbyPreview = (oldPath, Future.value(outgoing));
+        }
+      }
+      _stopRevealOverlay();
+      setState(() {
+        _controller = next;
+        _previewClipPath = path;
+        _heldPreviewFrame = null;
+        _activeIndex = index;
+        _ready = true;
+        _stoppedAtClipEnd = false;
+        _duration = duration;
+        _position = next.value.position;
+      });
+      _syncRevealOverlayFromMain();
+      unawaited(_ensureFilmstrip(path));
+      if (!fromScrub) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (current() && !_userScrubbing) _syncStripToPlayhead();
+        });
+      }
+      return true;
+    } catch (_) {
+      if (current()) {
+        _showPreviewError('Could not prepare this video for preview.');
+      }
+      return false;
+    } finally {
+      final unused = incoming;
+      if (unused != null &&
+          !identical(unused, _controller) &&
+          !identical(unused, old)) {
+        if (mounted &&
+            !current() &&
+            unused.value.isInitialized &&
+            _standbyPreview == null) {
+          // A newer scrub request can reuse this decoder at its new position.
+          _standbyPreview = (path, Future.value(unused));
+        } else {
+          await _disposePreviewPlayer(unused);
+        }
+      }
+    }
+  }
+
+  Duration _previewSeekPosition(Duration position, Duration duration) {
+    if (position < duration) return position;
+    // Stay on a valid frame when scrubbing to the end of a source.
+    return Duration(milliseconds: math.max(0, duration.inMilliseconds - 1));
+  }
+
+  void _showPreviewError(String message) {
+    setState(() => _playing = false);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   double _sourceDuration(int index) {
@@ -856,7 +1014,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   void _selectClip(int index) {
     unawaited(_pausePreview());
+    _scrubTimer?.cancel();
+    _userScrubbing = false;
+    _lastScrubSec = -1;
     setState(() {
+      _scrubPositionSec = null;
       _selectedClipIndex = index;
       _tool = null;
       _animSheetOpen = false;
@@ -871,7 +1033,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _textToolsOpen = false;
       _selectedTextOverlayId = null;
     });
-    if (_activeIndex != index) unawaited(_loadClip(index));
+    if (_activeIndex != index || _loadingClip || !_ready) {
+      unawaited(_loadClip(index));
+    }
   }
 
   String _fmtSec(double sec) {
@@ -883,7 +1047,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   void _onVideoTick() {
     final c = _controller;
-    if (c == null || !mounted) return;
+    if (c == null || !mounted || _loadingClip) return;
     final v = c.value;
     final wasPlaying = _playing;
     _position = v.position;
@@ -919,6 +1083,16 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
     final out = _trimOut(_activeIndex);
     final posSec = v.position.inMilliseconds / 1000.0;
+    final cut = _editingCut;
+    if (cut != null && _activeIndex == cut + 1) {
+      final end = _cutTime(cut) + math.min(.85, _visibleDuration(cut + 1));
+      if (v.isCompleted ||
+          (v.isPlaying && (_globalPositionSec >= end || posSec >= out - .04))) {
+        if (v.isPlaying) unawaited(c.pause());
+        unawaited(_pauseBgm());
+        return;
+      }
+    }
 
     // Animation sheet: play only the selected FX window (e.g. ~2s), then pause.
     if (_animPreviewPlaying && v.isPlaying) {
@@ -929,17 +1103,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       return;
     }
 
-    if (v.isInitialized && v.isPlaying && posSec >= out - 0.04) {
+    if (_userScrubbing || !v.isInitialized || _stoppedAtClipEnd) return;
+    if (v.isPlaying &&
+        out < v.duration.inMilliseconds / 1000.0 &&
+        posSec >= out - 0.04) {
       unawaited(_playNextOrStop());
       return;
     }
-    // Native EOF only while we haven't already parked on the last frame.
-    if (v.isInitialized &&
-        !_stoppedAtClipEnd &&
-        !_animPreviewPlaying &&
-        v.position >= v.duration &&
-        v.duration > Duration.zero &&
-        !v.isPlaying) {
+    if (v.isCompleted && !_animPreviewPlaying) {
       unawaited(_playNextOrStop());
     }
   }
@@ -1154,25 +1325,37 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   void _onStripScroll() {
     // Ignore programmatic jumps while video is driving the strip.
     if (_syncingStrip || _stripController.positions.length != 1) return;
+    _scheduleTimelineScrub(_stripController.offset);
+  }
+
+  void _scheduleTimelineScrub(double offset) {
+    if (!_userScrubbing) _playToggleGen++;
+    _userScrubbing = true;
     if (_playing ||
         (_controller?.value.isPlaying ?? false) ||
         _bgmPlayer.playing) {
       // User dragged while playing → pause then scrub (slideshow behavior).
-      _playToggleGen++;
       unawaited(_controller?.pause());
       unawaited(_pauseBgm());
       _playing = false;
     }
-    _userScrubbing = true;
-    final t = (_stripController.offset / _pixelsPerSecond)
+    final t = (offset / _pixelsPerSecond)
         .clamp(0.0, _totalDurationSec)
         .toDouble();
     if ((t - _lastScrubSec).abs() < 0.04) return;
     _lastScrubSec = t;
-    setState(() => _position = Duration(milliseconds: (t * 1000).round()));
+    setState(() => _scrubPositionSec = t);
     _scrubTimer?.cancel();
-    _scrubTimer = Timer(const Duration(milliseconds: 50), () {
-      unawaited(_seekGlobal(t, fromScrub: true));
+    _scrubTimer = Timer(const Duration(milliseconds: 50), () async {
+      try {
+        await _seekGlobal(t, fromScrub: true);
+      } finally {
+        if (mounted && _scrubPositionSec == t) {
+          _lastScrubSec = -1;
+          _userScrubbing = false;
+          setState(() => _scrubPositionSec = null);
+        }
+      }
     });
   }
 
@@ -1184,7 +1367,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     var index = 0;
     for (; index < _clips.length; index++) {
       final d = _visibleDuration(index);
-      if (remaining <= d || index == _clips.length - 1) break;
+      if (remaining < d || index == _clips.length - 1) break;
       remaining -= d;
     }
     // Timeline seconds → source seconds (speed-scaled).
@@ -1192,16 +1375,23 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final local = Duration(
       milliseconds: (sourceLocal * 1000).round().clamp(0, 1 << 30),
     );
-    if (index != _activeIndex) {
-      final wasPlaying = _playing;
-      await _loadClip(index, seekTo: local);
-      if (wasPlaying && !fromScrub) await _controller?.play();
+    if (index != _activeIndex || _loadingClip || !_ready) {
+      final resume = _playing && !fromScrub;
+      final gen = _playToggleGen;
+      final loaded = await _loadClip(
+        index,
+        seekTo: local,
+        fromScrub: fromScrub,
+      );
+      if (!loaded || !mounted || gen != _playToggleGen) return;
+      if (resume) await _controller?.play();
     } else {
-      await _controller?.seekTo(local);
-      if (mounted) {
-        setState(() => _position = local);
-      }
+      final player = _controller!;
+      await player.seekTo(_previewSeekPosition(local, player.value.duration));
+      if (!mounted || !identical(player, _controller)) return;
+      setState(() => _position = player.value.position);
     }
+    if (!mounted) return;
     // CapCut: In/Out anim follows playhead while scrubbing.
     final reveal = _revealFor(_activeIndex);
     final outReveal = _outRevealFor(_activeIndex);
@@ -1214,19 +1404,28 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     } else {
       _syncRevealOverlayFromMain();
     }
-    if (fromScrub) {
-      Future<void>.delayed(const Duration(milliseconds: 120), () {
-        if (mounted) _userScrubbing = false;
-      });
-      await _pauseBgm();
-    } else if (_playing || (_controller?.value.isPlaying ?? false)) {
+    if (!fromScrub && (_playing || (_controller?.value.isPlaying ?? false))) {
       await _syncBgmToPlayhead(forceSeek: true);
     }
   }
 
   Future<void> _togglePlay() async {
-    final c = _controller;
-    if (c == null || !_ready || _animPreviewLoading) return;
+    if (_editingCut != null) {
+      if (_playing) {
+        _cutRequest++;
+        await _pausePreview();
+      } else {
+        await _previewCut();
+      }
+      return;
+    }
+    if (_loadingClip) {
+      await _pausePreview();
+      return;
+    }
+    final active = _controller;
+    if (active == null || !_ready || _animPreviewLoading) return;
+    var c = active;
     final gen = ++_playToggleGen;
 
     // Animation sheet + FX selected: play/pause only that FX window (~2s).
@@ -1246,54 +1445,22 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       return;
     }
 
-    final inn = _trimIn(_activeIndex);
-    final out = _trimOut(_activeIndex);
-    final pos = c.value.position.inMilliseconds / 1000.0;
     final atProjectEnd =
         _stoppedAtClipEnd || _globalPositionSec >= _totalDurationSec - 0.15;
-
-    // Parked at the last frame after a full play-through: Play always
-    // restarts from 0 (do not treat leftover BGM as a "pause" tap).
     if (atProjectEnd && !c.value.isPlaying && !_playing) {
       await _pauseBgm();
       if (!mounted || gen != _playToggleGen) return;
-      _userScrubbing = false;
       _scrubTimer?.cancel();
-      _stoppedAtClipEnd = false;
+      _scrubPositionSec = null;
       await _seekGlobal(0);
-      if (!mounted || gen != _playToggleGen) return;
-      final revealAtStart = _revealFor(_activeIndex);
-      if (revealAtStart != null) {
-        await _startRevealOverlay(revealAtStart, seekMainToStart: true);
-      } else {
-        _stopRevealOverlay();
-      }
-      if (!mounted || gen != _playToggleGen) return;
-      final rate0 = _speedSheetOpen
-          ? _previewPlaybackRate(_speedDraft)
-          : _previewPlaybackRate(_speedFor(_activeIndex));
-      await c.setPlaybackSpeed(rate0);
-      if (!mounted || gen != _playToggleGen) return;
-      await c.play();
-      if (!mounted || gen != _playToggleGen) {
-        await c.pause();
+      final first = _controller;
+      if (!mounted ||
+          gen != _playToggleGen ||
+          first == null ||
+          _activeIndex != 0) {
         return;
       }
-      await _syncBgmToPlayhead(forceSeek: true);
-      if (!mounted || gen != _playToggleGen) {
-        await c.pause();
-        await _pauseBgm();
-        return;
-      }
-      if (!c.value.isPlaying) await c.play();
-      if (!mounted || gen != _playToggleGen) {
-        await c.pause();
-        await _pauseBgm();
-        return;
-      }
-      setState(() => _playing = c.value.isPlaying);
-      _syncStripToPlayhead();
-      return;
+      c = first;
     }
 
     // Pause if UI, video, or BGM is active (keeps them in lockstep).
@@ -1311,7 +1478,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
     _userScrubbing = false;
     _scrubTimer?.cancel();
-    // CapCut: restart from clip start if near begin or past / parked at clip end.
+    _scrubPositionSec = null;
+    final inn = _trimIn(_activeIndex);
+    final out = _trimOut(_activeIndex);
+    final pos = c.value.position.inMilliseconds / 1000.0;
     final restartFromStart = pos < inn + 0.15 || pos >= out - 0.05 || pos < inn;
     _stoppedAtClipEnd = false;
     if (restartFromStart) {
@@ -1360,50 +1530,58 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     await c.setPlaybackSpeed(rate);
     if (!mounted || gen != _playToggleGen) return;
     await c.play();
-    if (!mounted || gen != _playToggleGen) {
-      await c.pause();
-      return;
-    }
+    if (!mounted || gen != _playToggleGen) return;
     await _syncBgmToPlayhead(forceSeek: true);
-    if (!mounted || gen != _playToggleGen) {
-      await c.pause();
-      await _pauseBgm();
-      return;
-    }
+    if (!mounted || gen != _playToggleGen) return;
     // BGM start can still drop VideoPlayer on some devices — resume if needed.
     if (!c.value.isPlaying) {
       await c.play();
     }
-    if (!mounted || gen != _playToggleGen) {
-      await c.pause();
-      await _pauseBgm();
-      return;
-    }
+    if (!mounted || gen != _playToggleGen) return;
     setState(() => _playing = c.value.isPlaying);
     _syncStripToPlayhead();
   }
 
   Future<void> _playNextOrStop() async {
     // Animation-sheet FX preview owns its own end handling.
-    if (_animPreviewPlaying || _animSheetOpen && _hasAnimSheetSelection) {
+    if (_loadingClip ||
+        _animPreviewPlaying ||
+        _animSheetOpen && _hasAnimSheetSelection) {
       return;
     }
     if (_activeIndex + 1 < _clips.length) {
-      _stoppedAtClipEnd = false;
-      _stopRevealOverlay();
-      final next = _activeIndex + 1;
-      await _loadClip(
-        next,
-        seekTo: Duration(milliseconds: (_trimIn(next) * 1000).round()),
-      );
-      final reveal = _revealFor(next);
-      if (reveal != null) await _startRevealOverlay(reveal);
-      await _controller?.play();
-      await _syncBgmToPlayhead(forceSeek: true);
-      final nextC = _controller;
-      if (mounted && nextC != null && !nextC.value.isPlaying) {
-        await nextC.play();
+      final right = _activeIndex + 1;
+      final player = _controller;
+      // Contiguous split segments already share the decoder and source clock.
+      if (player != null &&
+          player.value.isPlaying &&
+          _clips[right] == _previewClipPath &&
+          _trimIn(right) == _trimOut(_activeIndex)) {
+        if (_position.inMilliseconds < (_trimIn(right) * 1000).round()) return;
+        setState(() => _activeIndex = right);
+        _syncRevealOverlayFromMain();
+        await player.setVolume(_volumeFor(right));
+        if (mounted && player == _controller && _activeIndex == right) {
+          await player.setPlaybackSpeed(_previewPlaybackRate(_speedFor(right)));
+          unawaited(_queuePreviewLoad(_warmAdjacentPreview));
+        }
+        return;
       }
+      final gen = ++_playToggleGen;
+      setState(() => _playing = true);
+      final loaded = await _loadClip(_activeIndex + 1);
+      if (!mounted || gen != _playToggleGen) return;
+      if (!loaded) {
+        _stoppedAtClipEnd = true;
+        await _pauseBgm();
+        return;
+      }
+      // The cut already positioned the new clip at trim-in. Its reveal layer
+      // can prepare independently while video and music continue playing.
+      final next = _controller!;
+      await next.play();
+      if (!mounted || gen != _playToggleGen || next != _controller) return;
+      unawaited(_syncBgmToPlayhead(forceSeek: false));
       _syncStripToPlayhead();
       return;
     }
@@ -1412,7 +1590,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     // Do NOT seek back to trimIn — that wrongly shows the In effect.
     if (_stoppedAtClipEnd) return;
     _stoppedAtClipEnd = true;
-    _playToggleGen++; // cancel any in-flight play/BGM resume
+    final gen = ++_playToggleGen; // cancel any in-flight play/BGM resume
     final c = _controller;
     if (c == null) return;
     final out = _trimOut(_activeIndex);
@@ -1424,8 +1602,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         : math.max(0, outMs - 30);
     await c.pause();
     await _pauseBgm();
+    if (!mounted || gen != _playToggleGen || c != _controller) return;
     await c.seekTo(Duration(milliseconds: seekMs));
-    if (!mounted) return;
+    if (!mounted || gen != _playToggleGen || c != _controller) return;
     setState(() {
       _playing = false;
       _position = c.value.position;
@@ -1732,6 +1911,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     try {
       final images = await _ensureRevealImages(anim);
       if (!mounted ||
+          !identical(main, _controller) ||
           (images.isEmpty && anim.id != VideoRevealAnim.diamondOutId)) {
         return;
       }
@@ -1741,6 +1921,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         final inn = _trimIn(_activeIndex);
         await main.seekTo(Duration(milliseconds: (inn * 1000).round()));
       }
+      if (!mounted || !identical(main, _controller)) return;
       _activeRevealId = anim.id;
       _revealOverlayActive = true;
       if (seekMainToStart && seekToSec == null) {
@@ -2036,9 +2217,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _clips.addAll(result);
       _ensureTrimSlots();
     });
-    for (final path in result) {
-      unawaited(_probeDurationOnly(path));
-    }
+    unawaited(_queuePreviewLoad(_warmAdjacentPreview));
+    await Future.wait(result.map(_probeDurationOnly));
+    if (mounted) setState(() {});
   }
 
   @override
@@ -2089,17 +2270,16 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               Expanded(
                 child: ColoredBox(
                   color: Colors.black,
-                  // CapCut: canvas = Ratio preset; video contain inside canvas.
+                  // Fit the project canvas first, then contain each clip within it.
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      if (!_ready || _controller == null) {
+                      final videoSize =
+                          _controller?.value.size ?? _heldPreviewFrame?.$1;
+                      if (videoSize == null) {
                         return const PreparingPreviewOverlay();
                       }
 
-                      final videoSize = _controller!.value.size;
-                      final canvasAr = (_aspectH > 0)
-                          ? (_aspectW / _aspectH)
-                          : (9 / 16);
+                      final canvasAr = _aspectPreset?.ratio ?? _originalRatio;
                       final nativeAr =
                           (videoSize.width > 0 && videoSize.height > 0)
                           ? videoSize.width / videoSize.height
@@ -2135,6 +2315,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         videoW = canvasW;
                         videoH = videoW / videoAr;
                       }
+                      final effect = _overlayEffect;
+                      final showClipReveal =
+                          _revealOverlayActive &&
+                          (_revealImages[_activeRevealId]?.isNotEmpty ?? false);
 
                       return Center(
                         child: SizedBox(
@@ -2146,10 +2330,45 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                               clipBehavior: Clip.hardEdge,
                               children: [
                                 VideoCanvas(
-                                  key: ObjectKey(_canvas),
                                   settings: _canvas,
                                   editing: _bgToolsOpen,
                                   background: _buildCanvasFill(),
+                                  timelineEffect: effect == null
+                                      ? null
+                                      : Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            _VideoLiveEffectOverlay(
+                                              key: const ValueKey(
+                                                'timeline-effect-preview',
+                                              ),
+                                              effect: effect,
+                                              positionSec: _globalPositionSec,
+                                              startSec: _effectStartSec,
+                                              endSec:
+                                                  _effectEndSec ??
+                                                  _totalDurationSec,
+                                              onFramesReady: (_) {
+                                                if (_effectPreviewLoading &&
+                                                    mounted) {
+                                                  setState(() {
+                                                    _effectPreviewLoading =
+                                                        false;
+                                                  });
+                                                }
+                                              },
+                                            ),
+                                            if (_effectPreviewLoading)
+                                              const PreparingPreviewOverlay(),
+                                          ],
+                                        ),
+                                  clipReveal: showClipReveal
+                                      ? SizedBox(
+                                          width: videoW,
+                                          height: videoH,
+                                          child: _buildRevealOverlayLayer(),
+                                        )
+                                      : null,
                                   diamondProgress:
                                       _revealOverlayActive &&
                                           _activeRevealId ==
@@ -2159,57 +2378,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                                   child: SizedBox(
                                     width: videoW,
                                     height: videoH,
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      clipBehavior: Clip.hardEdge,
-                                      children: [
-                                        VideoGradePreview(
-                                          grade: grade,
-                                          child: _buildPlayer(),
-                                        ),
-                                        // Effects under In/Out reveal — screen-blend
-                                        // on top of leaves caused green/yellow glow.
-                                        if (_overlayEffect != null)
-                                          Positioned.fill(
-                                            child: _VideoLiveEffectOverlay(
-                                              effect: _overlayEffect!,
-                                              positionSec: _globalPositionSec,
-                                              startSec: _effectStartSec,
-                                              endSec:
-                                                  _effectEndSec ??
-                                                  _totalDurationSec,
-                                              onFramesReady: (_) {
-                                                if (_effectPreviewLoading &&
-                                                    mounted) {
-                                                  setState(
-                                                    () =>
-                                                        _effectPreviewLoading =
-                                                            false,
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                          ),
-                                        if (_effectPreviewLoading)
-                                          const Positioned.fill(
-                                            child: PreparingPreviewOverlay(),
-                                          ),
-                                        // CapCut In/Out reveal — above effects so
-                                        // opaque FX pixels cover particles cleanly.
-                                        if (_revealOverlayActive &&
-                                            _activeRevealId != null &&
-                                            (_revealImages[_activeRevealId]
-                                                    ?.isNotEmpty ??
-                                                false))
-                                          Positioned.fill(
-                                            child: IgnorePointer(
-                                              child: _buildRevealOverlayLayer(),
-                                            ),
-                                          ),
-                                      ],
+                                    child: VideoGradePreview(
+                                      grade: grade,
+                                      child: _buildPlayer(videoSize),
                                     ),
                                   ),
                                 ),
+                                ?_cutOverlay(),
                                 // CapCut live text: move / rotate / scale handles.
                                 LiveTextOverlaysLayer(
                                   project: _textOverlays,
@@ -2266,13 +2441,26 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               _buildPlaybackBar(rs),
               // Fixed height: Animation close must not resize the preview ("bari").
               SizedBox(
-                height: expandedCatalog && MediaQuery.viewInsetsOf(context).bottom == 0
+                height: _editingCut != null
+                    ? math.max(_bottomWorkspaceH, math.min(310.0, rs.height * .40))
+                    : expandedCatalog && MediaQuery.viewInsetsOf(context).bottom == 0
                     ? math.max(_bottomWorkspaceH, math.min(360.0, rs.height * .43))
                     : _bottomWorkspaceH,
                 width: double.infinity,
                 // No AnimatedSwitcher cross-fade: keeping the outgoing timeline
                 // mounted attaches `_stripController` to two ListViews → assert.
-                child: _filterSheetOpen
+                child: _editingCut != null
+                    ? TransitionSheet(
+                        value: _draftCut,
+                        maxSeconds: _maxCutDuration(_editingCut!),
+                        applyAll: _applyAllCuts,
+                        onApplyAll: (all) => setState(() => _applyAllCuts = all),
+                        onChange: (cut) => setState(() => _draftCut = cut),
+                        onPreview: _previewCut,
+                        onClose: () => _finishCut(false),
+                        onConfirm: () => _finishCut(true),
+                      )
+                    : _filterSheetOpen
                     ? _buildFilterSheet()
                     : _stickerSheetOpen
                     ? _buildStickerToolSheet()
@@ -2401,15 +2589,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   Future<void> _pausePreview() async {
     _playToggleGen++; // invalidate in-flight play→BGM→resume
     final c = _controller;
-    if (c == null || !_ready) {
-      await _pauseBgm();
-      return;
-    }
-    if (c.value.isPlaying || _playing || _bgmPlayer.playing) {
-      await c.pause();
-      await _pauseBgm();
+    if (_playing && mounted) setState(() => _playing = false);
+    if (c?.value.isPlaying ?? false) await c!.pause();
+    await _pauseBgm();
+    if (mounted && c != null && identical(c, _controller)) {
       _syncRevealOverlayFromMain();
-      if (mounted) setState(() => _playing = false);
     }
   }
 
@@ -2482,6 +2666,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   /// Mix committed music with video. Timeline longer than clip → loop.
   Future<void> _syncBgmToPlayhead({bool forceSeek = true}) async {
+    final gen = _playToggleGen;
     final m = _music;
     if (m == null || _stoppedAtClipEnd) {
       await _pauseBgm();
@@ -2507,6 +2692,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         }
         _bgmPath = m.path;
       }
+      if (!mounted || gen != _playToggleGen) return;
       final clipStart = m.clipStartSec;
       final sourceDur = m.duration?.inMilliseconds != null
           ? m.duration!.inMilliseconds / 1000.0
@@ -2529,6 +2715,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         vol = math.min(vol, target * (remain / fadeDur).clamp(0.0, 1.0));
       }
       await _bgmPlayer.setVolume(vol);
+      if (!mounted || gen != _playToggleGen) return;
       // Loop the source clip when the timeline window is longer (CapCut).
       final audioSec = clipStart + (into % clipLen);
       if (forceSeek || !_bgmPlayer.playing) {
@@ -2536,8 +2723,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           Duration(milliseconds: (audioSec * 1000).round()),
         );
       }
-      if (!_bgmPlayer.playing) {
-        await _bgmPlayer.play();
+      if (mounted && gen == _playToggleGen && !_bgmPlayer.playing) {
+        unawaited(_bgmPlayer.play().onError((_, _) {}));
       }
     } catch (_) {
       // Preview still works if BGM fails.
@@ -2670,14 +2857,23 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   /// Parent [SizedBox] already uses the crop-window aspect ratio. Position the
   /// full video so the selected crop rect exactly fills that frame — no
   /// FittedBox.cover (over-zoom) and no Transform.scale (layout-size bug).
-  Widget _buildPlayer() {
-    final player = VideoPlayer(_controller!);
+  Widget _buildPlayer(Size videoSize) {
+    final controller = _controller;
+    final frame = _heldPreviewFrame?.$2;
+    final Widget player = controller != null
+        ? VideoPlayer(controller)
+        : frame == null
+        ? const SizedBox.expand()
+        : Image.file(
+            File(frame),
+            fit: BoxFit.fill,
+            errorBuilder: (_, _, _) => const SizedBox.expand(),
+          );
     final crop = _cropFor(_activeIndex);
     if (crop == null || crop.isIdentity) return player;
 
-    final vs = _controller!.value.size;
-    final vw = vs.width <= 0 ? 1.0 : vs.width;
-    final vh = vs.height <= 0 ? 1.0 : vs.height;
+    final vw = videoSize.width <= 0 ? 1.0 : videoSize.width;
+    final vh = videoSize.height <= 0 ? 1.0 : videoSize.height;
     final rad = crop.degrees * math.pi / 180;
     final cw = crop.width.clamp(0.05, 4.0);
     final ch = crop.height.clamp(0.05, 4.0);
@@ -2769,7 +2965,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              '${_fmtSec(_globalPositionSec)} / ${_fmtSec(_totalDurationSec)}',
+              '${_fmtSec(_scrubPositionSec ?? _globalPositionSec)} / ${_fmtSec(_totalDurationSec)}',
               style: TextStyle(
                 fontSize: rs.sp(12),
                 color: AppColors.textMuted,
@@ -2799,7 +2995,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             alignment: Alignment.centerRight,
             child: () {
               // Speed / Animation / Ratio / Sticker / BG / picker / Volume: sheet has ✓.
-              if (_clipEditorSheetOpen ||
+              if (_editingCut != null ||
+                  _clipEditorSheetOpen ||
                   _mediaToolSheetOpen ||
                   _filterSheetOpen ||
                   _ratioSheetOpen ||
@@ -2862,6 +3059,174 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   bool get _hasMusicLane => _music != null;
   bool get _hasEffectLane => _overlayEffect != null;
+
+  double _cutTime(int index) {
+    var time = 0.0;
+    for (var i = 0; i <= index; i++) {
+      time += _visibleDuration(i);
+    }
+    return time;
+  }
+
+  double _maxCutDuration(int index) {
+    final shorter = math.min(
+      _visibleDuration(index),
+      _visibleDuration(index + 1),
+    );
+    return (shorter * 10).floor().clamp(1, 14) / 10;
+  }
+
+  Iterable<Widget> _cutMarkers(double pps, double height) sync* {
+    var x = 0.0;
+    for (var i = 0; i < _clips.length - 1; i++) {
+      x += _visibleDuration(i) * pps;
+      final width = math.min(
+        36.0,
+        math.min(_visibleDuration(i), _visibleDuration(i + 1)) * pps,
+      );
+      yield Positioned(
+        left: x - width / 2,
+        top: (height - 36) / 2,
+        width: width,
+        height: 36,
+        child: Semantics(
+          label: 'Transition ${i + 1}',
+          button: true,
+          child: CutMarker(
+            selected: _cuts[i].video != null,
+            onTap: () => _openCut(i),
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget? _cutOverlay() {
+    if (_animSheetOpen || _clips.length < 2) return null;
+    final time = _globalPositionSec;
+    for (final i in [_activeIndex - 1, _activeIndex]) {
+      if (i < 0 || i >= _cuts.length) continue;
+      if (_editingCut != null && _editingCut != i) continue;
+      final effect = i == _editingCut ? _draftCut : _cuts[i];
+      final video = effect.video;
+      if (video == null) continue;
+      final duration = math.min(effect.seconds, _maxCutDuration(i));
+      final offset = time - _cutTime(i);
+      if (offset.abs() > duration / 2) continue;
+      return CutOverlay(
+        key: ValueKey(i),
+        video: video,
+        progress: (offset / duration + .5).clamp(0.0, 1.0),
+        playing: _playing && !_loadingClip,
+        duration: Duration(milliseconds: (duration * 1000).round()),
+      );
+    }
+    return null;
+  }
+
+  void _openCut(int index) {
+    _scrubTimer?.cancel();
+    _userScrubbing = false;
+    _scrubPositionSec = null;
+    _lastScrubSec = -1;
+    _clearAnimPreviewState(stopOverlay: true);
+    final saved = _cuts[index];
+    setState(() {
+      _editingCut = index;
+      _applyAllCuts = false;
+      _draftCut = (
+        video: saved.video,
+        seconds: math.min(saved.seconds, _maxCutDuration(index)),
+      );
+    });
+    unawaited(_previewCut());
+  }
+
+  Future<void> _previewCut() async {
+    final index = _editingCut;
+    if (index == null) return;
+    final request = ++_cutRequest;
+    await _pausePreview();
+    if (!mounted || request != _cutRequest) return;
+    final cut = _cutTime(index);
+    final lead = math.min(.85, _visibleDuration(index) * .9);
+    await _seekGlobal(cut - lead);
+    if (!mounted || request != _cutRequest || _activeIndex != index) return;
+    final player = _controller;
+    if (player == null) return;
+    await player.play();
+    if (mounted && request == _cutRequest) {
+      unawaited(_syncBgmToPlayhead());
+    }
+  }
+
+  Future<void> _finishCut(bool save) async {
+    final index = _editingCut;
+    if (index == null) return;
+    final request = ++_cutRequest;
+    await _pausePreview();
+    if (!mounted || request != _cutRequest) return;
+    setState(() {
+      if (save) {
+        if (_applyAllCuts) {
+          _cuts.fillRange(0, _cuts.length, _draftCut);
+        } else {
+          _cuts[index] = _draftCut;
+        }
+      }
+      _editingCut = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncStripToPlayhead();
+    });
+  }
+
+  void _splitClip(int index) {
+    final cut = _position.inMilliseconds / 1000.0;
+    final start = _trimIn(index);
+    final end = _trimOut(index);
+    final minimum = .5 * math.max(1.0, _speedFor(index));
+    if (_loadingClip ||
+        index != _activeIndex ||
+        cut - start < minimum ||
+        end - cut < minimum) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Leave at least 0.5s on each side of the split.'),
+        ),
+      );
+      return;
+    }
+
+    final right = index + 1;
+    setState(() {
+      _clips.insert(right, _clips[index]);
+      _cuts.insert(index, _noCut);
+      _clipTrimIn.insert(right, cut);
+      _clipTrimOut.insert(right, _clipTrimOut[index]);
+      _clipTrimOut[index] = cut;
+      _clipVolumes.insert(right, _clipVolumes[index]);
+      _clipSpeeds.insert(right, _clipSpeeds[index]);
+      _clipChangePitch.insert(right, _clipChangePitch[index]);
+      _clipCrops.insert(right, _clipCrops[index]);
+      _canvases.insert(
+        right,
+        VideoCanvasSettings()
+          ..copyFillFrom(_canvases[index])
+          ..scale = _canvases[index].scale,
+      );
+      // Keep the original opening and ending animations at the outer edges.
+      _clipRevealIds.insert(right, null);
+      _clipRevealDurSec.insert(right, null);
+      _clipOutRevealIds.insert(index, null);
+      _clipOutRevealDurSec.insert(index, null);
+      _selectedClipIndex = null;
+      _activeIndex = right;
+      _stoppedAtClipEnd = false;
+    });
+    _syncRevealOverlayFromMain();
+    _syncStripToPlayhead();
+  }
 
   Widget _videoFilmstrip(AppResponsive rs, double playheadX) {
     final leftPad = playheadX.clamp(0.0, 800.0).toDouble();
@@ -2928,15 +3293,22 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                       SizedBox(
                         height: thumbH,
                         width: totalW,
-                        child: Row(
+                        child: Stack(
+                          fit: StackFit.expand,
                           children: [
-                            for (var i = 0; i < _clips.length; i++)
-                              _clipFilmstripTile(
-                                index: i,
-                                width: _visibleDuration(i) * pps,
-                                height: thumbH,
-                                pps: pps,
-                              ),
+                            Row(
+                              children: [
+                                for (var i = 0; i < _clips.length; i++)
+                                  _clipFilmstripTile(
+                                    index: i,
+                                    width: _visibleDuration(i) * pps,
+                                    height: thumbH,
+                                    pps: pps,
+                                  ),
+                              ],
+                            ),
+                            if (_selectedClipIndex == null)
+                              ..._cutMarkers(pps, thumbH),
                           ],
                         ),
                       ),
@@ -3044,20 +3416,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                     // Body drag: CapCut scrub — move timeline + seek playhead.
                     onPanScrub: (dx) {
                       if (_stripController.positions.length != 1) return;
-                      if (_playing) unawaited(_controller?.pause());
                       final next = (_stripController.offset - dx).clamp(
                         0.0,
                         _stripController.position.maxScrollExtent,
                       );
-                      _userScrubbing = true;
+                      _syncingStrip = true;
                       _stripController.jumpTo(next);
-                      final t = (next / pps)
-                          .clamp(0.0, _totalDurationSec)
-                          .toDouble();
-                      _scrubTimer?.cancel();
-                      _scrubTimer = Timer(const Duration(milliseconds: 40), () {
-                        unawaited(_seekGlobal(t, fromScrub: true));
-                      });
+                      _syncingStrip = false;
+                      _scheduleTimelineScrub(next);
                     },
                     onDragStart: () {
                       setState(() => _trimDragging = true);
@@ -3594,6 +3960,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           fit: StackFit.expand,
           children: [
             Row(
+              // Give BoxFit.cover the full height of each thumbnail cell.
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (var s = 0; s < slots; s++)
                   Expanded(
@@ -3992,6 +4360,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   Widget _buildClipToolsNavbar(AppResponsive rs) {
     // Prefer editor assets. Speed: temporary Icon until photo_tools/speed.png.
     const actions = <(_ClipEditTool, String, IconData?, String?)>[
+      (_ClipEditTool.split, 'Split', Icons.content_cut_rounded, null),
       (
         _ClipEditTool.volume,
         'Volume',
@@ -4238,6 +4607,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     if (index < 0 || index >= _clips.length) return;
     _ensureTrimSlots();
     await _pausePreview();
+    await _queuePreviewLoad(_discardStandbyPreview);
     if (!mounted) return;
     final result = await Navigator.of(context).push<VideoClipCrop>(
       MaterialPageRoute(
@@ -4248,7 +4618,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         ),
       ),
     );
-    if (!mounted || result == null) return;
+    if (!mounted) return;
+    unawaited(_queuePreviewLoad(_warmAdjacentPreview));
+    if (result == null) return;
     setState(() {
       _clipCrops[index] = result.isIdentity ? null : result;
     });
@@ -4438,7 +4810,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     if (sel == null || sel >= _clips.length) return;
     await _pausePreview();
 
+    if (!mounted || sel != _selectedClipIndex) return;
     switch (tool) {
+      case _ClipEditTool.split:
+        _splitClip(sel);
       case _ClipEditTool.volume:
         if (!mounted) return;
         await _openClipVolumeSheet(sel);
@@ -4470,6 +4845,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         }
         setState(() {
           _clips.removeAt(sel);
+          _cuts.removeAt(math.min(sel, _cuts.length - 1));
+          _activeIndex = _activeIndex.clamp(0, _clips.length - 1);
           if (sel < _clipTrimIn.length) {
             _clipTrimIn.removeAt(sel);
             _clipTrimOut.removeAt(sel);
@@ -5086,26 +5463,18 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Widget _ratioChoiceRow(AppResponsive rs) {
-    final canvasAr = _aspectH > 0 ? _aspectW / _aspectH : 9 / 16;
+    const choices = <AspectPreset?>[null, ...AspectPreset.values];
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       padding: EdgeInsets.fromLTRB(rs.w(12), rs.h(4), rs.w(12), rs.h(8)),
-      itemCount: AspectPreset.values.length,
+      itemCount: choices.length,
       separatorBuilder: (_, _) => SizedBox(width: rs.w(10)),
       itemBuilder: (context, i) {
-        final preset = AspectPreset.values[i];
-        final isSelected = (canvasAr - preset.ratio).abs() < 0.001;
+        final preset = choices[i];
+        final label = preset?.label ?? 'Original';
+        final isSelected = _aspectPreset == preset;
         return GestureDetector(
-          onTap: () => setState(() {
-            final parts = preset.label.split(':');
-            if (parts.length == 2) {
-              _aspectW = double.tryParse(parts[0]) ?? preset.ratio;
-              _aspectH = double.tryParse(parts[1]) ?? 1;
-            } else {
-              _aspectW = preset.ratio;
-              _aspectH = 1;
-            }
-          }),
+          onTap: () => setState(() => _aspectPreset = preset),
           child: SizedBox(
             width: rs.w(64),
             child: Column(
@@ -5119,14 +5488,16 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                     width: 2,
                     unselectedColor: const Color(0xFFE0E0E0),
                     backgroundColor: const Color(0xFFF3F3F3),
-                    child: Center(child: _ratioGlyph(preset.ratio)),
+                    child: Center(
+                      child: _ratioGlyph(preset?.ratio ?? _originalRatio),
+                    ),
                   ),
                 ),
                 SizedBox(height: rs.h(4)),
                 isSelected
                     ? PrimaryGradientMask(
                         child: Text(
-                          preset.label,
+                          label,
                           style: TextStyle(
                             fontSize: rs.sp(11),
                             fontWeight: FontWeight.w700,
@@ -5135,7 +5506,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         ),
                       )
                     : Text(
-                        preset.label,
+                        label,
                         style: TextStyle(
                           fontSize: rs.sp(11),
                           fontWeight: FontWeight.w500,
@@ -6581,6 +6952,7 @@ class _CapCutSpeedRulerPainter extends CustomPainter {
 /// CapCut live FX overlay for video preview (screen-blend raster frames).
 class _VideoLiveEffectOverlay extends StatefulWidget {
   const _VideoLiveEffectOverlay({
+    super.key,
     required this.effect,
     required this.positionSec,
     required this.startSec,
@@ -6639,6 +7011,7 @@ class _VideoLiveEffectOverlayState extends State<_VideoLiveEffectOverlay> {
     final gen = ++_loadGen;
     _disposeFrames();
     if (mounted) setState(() {});
+    final decoded = <ui.Image>[];
     try {
       // 900p cover extract — clear particles without heavy PNG-1080 wait.
       final (w, h) = EffectOverlayService.cappedSize(900, 1600, maxSide: 900);
@@ -6648,33 +7021,28 @@ class _VideoLiveEffectOverlayState extends State<_VideoLiveEffectOverlay> {
         height: h,
       );
       if (!mounted || gen != _loadGen) return;
-      final decoded = <ui.Image>[];
       for (final file in files) {
         final bytes = await file.readAsBytes();
         final codec = await ui.instantiateImageCodec(bytes);
-        final frame = await codec.getNextFrame();
-        decoded.add(frame.image);
-        if (!mounted || gen != _loadGen) {
-          for (final img in decoded) {
-            img.dispose();
-          }
-          return;
+        try {
+          final frame = await codec.getNextFrame();
+          decoded.add(frame.image);
+        } finally {
+          codec.dispose();
         }
+        if (!mounted || gen != _loadGen) return;
       }
-      if (!mounted || gen != _loadGen) {
-        for (final img in decoded) {
-          img.dispose();
-        }
-        return;
-      }
-      _frames
-        ..clear()
-        ..addAll(decoded);
+      _frames.addAll(decoded);
+      decoded.clear();
       setState(() => _ready = true);
       _syncFrame();
       widget.onFramesReady?.call(effect.id);
     } catch (_) {
       if (mounted && gen == _loadGen) setState(() => _ready = false);
+    } finally {
+      for (final frame in decoded) {
+        frame.dispose();
+      }
     }
   }
 

@@ -53,85 +53,116 @@ def light_plate(im):
 
 
 def laser_glow(t):
-    """Two crossing light fans. Intercepts use the 254 x 452 reference viewport."""
+    """A fixed emitter at the middle of the right edge, sweeping to the left."""
     phase = tau * t
-    x = np.linspace(0, 254, W, dtype='f')[None, :]
-    y = np.linspace(0, 452, H, dtype='f')[:, None]
+    # Screen-space distances in pixels, measured from the same point for
+    # every beam. Only the angle, width and light travelling outward change.
+    x = np.arange(W - 1, -1, -1, dtype='f')[None, :]
+    y = np.arange(H, dtype='f')[:, None] - (H - 1) / 2
     light = np.zeros((H, W, 3), dtype='f')
-    pink = (1, .075, .49)
-    rose = (1, .14, .19)
-    violet = (.40, .20, 1)
-    pearl = (.88, .62, 1)
+    pink = (1, .07, .54)
+    rose = (1, .16, .22)
+    violet = (.43, .20, 1)
+    pearl = (.92, .62, 1)
 
-    def track(values):
-        # Circular Catmull-Rom interpolation keeps velocity continuous at the seam.
-        pos = t * len(values)
-        i = int(pos)
-        u = pos - i
-        a, b, c, d = (values[(i+k) % len(values)] for k in (-1, 0, 1, 2))
-        return b + .5*u*(c-a + u*(2*a-5*b+4*c-d + u*(3*(b-c)+d-a)))
+    def ray(angle, width, color, strength, offset):
+        # Measured perpendicular to the shaft, so steep rays don't thin out.
+        ca, sa = cos(angle), sin(angle)
+        across = y * ca - x * sa
+        along = x * ca + y * sa
+        sigma = 1.15 + width * np.maximum(along, 0) / W
+        squared = (across / sigma) ** 2
+        core = np.exp(-.5 * squared)
+        glow = .40 * np.exp(-.047 * squared) + .14 * np.exp(-.007 * squared)
+        # Each pulse travels from the emitter toward the edge. Integer
+        # frequencies preserve both position and speed across the loop seam.
+        pulse = (.5 + .5 * np.cos(2 * phase + offset - along * tau / 745)) ** 3
+        gain = strength * (.59 + .55 * pulse) * np.exp(-np.maximum(along, 0) / 1300)
+        for k, c in enumerate(color):
+            light[:, :, k] += gain * ((.68 * c + .32) * core + c * glow)
 
-    def ray(left, right, width, rgb, energy, focus=0):
-        # The near end of a shaft is wider and softer. Accumulate radiance
-        # instead of replacing pixels where beams intersect.
-        axis = left + (right-left) * (x / 254)
-        radius = width * (1 + focus*(x/127-1))
-        lo = max(0, int((min(left, right)-36*width)*H/452))
-        hi = min(H, int((max(left, right)+36*width)*H/452)+1)
-        sq = ((y[lo:hi] - axis) / radius)**2
-        core = np.exp(-.5*sq)
-        spill = .37*np.exp(-.052*sq) + .105*np.exp(-.008*sq)
-        # Dispersion and depth of field soften the near end.
-        fade = (1 - .42*focus*(x/127-1)) * (.51 + .62*x/254)
-        for channel, color in enumerate(rgb):
-            light[lo:hi, :, channel] += energy * fade * (
-                (.76*color+.24)*core + color*spill
-            )
+    # Fine lines follow short, staggered arcs around the horizontal axis.
+    for i, rest in enumerate((-.83, -.62, -.48, -.32, -.18, -.09, .02,
+                              .13, .21, .34, .46, .58, .72, .89)):
+        offset = 2.4 * i
+        angle = rest + .19 * sin(phase + offset) + .047 * sin(2 * phase + i)
+        ray(angle, (2.6, 1.4, 3.9, 1.9)[i % 4],
+            (rose, violet, pink, pearl)[i % 4], .89, offset)
 
-    # Right-hand pin lights pivot across the upper and lower corners.
-    pivot = 219 + 6*sin(phase+.7)
-    ray(36+60*cos(phase+1.03), pivot+10, 2.45, rose, .66, -.58)
-    ray(100+59*cos(phase+1.47), pivot-16, 6.1, pearl, .31, -.68)
-    ray(188+37*sin(phase-.4), pivot+2, 1.35, pink, .63, -.25)
-    ray(267-28*sin(phase+1.3), pivot-4, 1.6, violet, .65, -.2)
-    ray(292+54*cos(phase+.66), pivot+28, 1.9, pink, .62, -.28)
-    ray(350+57*sin(phase+2.85), pivot-11, 1.65, pearl, .67, -.27)
-    ray(508+108*cos(phase+.6), pivot+2, 5.5, rose, .31, -.74)
-    ray(561+110*cos(phase+.19), pivot+12, 4.2, violet, .40, -.64)
+    # Softer shafts cross the thin beams as a group, building a brighter
+    # horizontal band before separating above and below it.
+    for i, color in enumerate((pink, rose, violet, pink, violet, rose)):
+        offset = i * 1.06
+        angle = (.67 + .08 * sin(offset)) * sin(phase + offset)
+        ray(angle, 10 + 9 * cos(offset) ** 2, color, .65, offset)
+    ray(.37 * sin(phase - 1.1), 5.2, pearl, .87, 1.5)
 
-    # A second, offset fan opens from the left. Its upper beam scans through
-    # the horizontal cluster before receding to the top edge.
-    sweep = track([18, 49, 137, 203, 241, 190, 91, 19, -7, 5])
-    ray(192, sweep, 6.8, violet, .68, .54)
-    ray(200, sweep+26, 5.2, pink, .46, .64)
-    ray(202, 128+85*sin(phase+.62), 1.8, rose, .49, .27)
-    ray(212, 280+48*cos(phase+.9), 1.45, violet, .64, .35)
-    ray(216, 348+39*sin(phase-.87), 5.4, pink, .44, .63)
-    ray(251, 180+69*sin(phase+2.7), 1.7, pearl, .8, .24)
-    ray(198, 208+45*sin(2*phase-.43), 1.05, rose, .66, -.1)
+    # The flare stays anchored even as all the beams sweep past each other.
+    radius = (x / 132) ** 2 + (y / 70) ** 2
+    light += np.exp(-radius)[..., None] * np.array((.91, .72, .88), 'f')
+    light += np.exp(-radius / 6)[..., None] * np.array((.31, .14, .24), 'f')
+    return _encode_beam_light(np.clip(light, 0, 1))
 
-    # Defocused foreground streaks travel independently of the fine lines.
-    upper = track([365, 310, 228, 211, 226, 236, 249, 260, 299, 348])
-    lower = track([519, 568, 536, 489, 457, 411, 377, 346, 334, 385])
-    ray(upper, upper-237, 2, violet, .71, .26)
-    ray(upper-38, upper-287, 11.4, rose, .43, .24)
-    ray(210, 41+111*cos(phase+.5), 8, rose, .38, .55)
-    ray(lower, 196+17*cos(phase), 11.7, pink, .76, -.65)
-    ray(lower-29, 155+45*sin(phase-.8), 3.2, rose, .47, -.52)
-    ray(320+63*cos(phase+1.6), 239, 6.9, violet, .29, -.61)
 
-    # Elliptical bloom follows the moving cluster, with a warm secondary flare.
-    center = track([192, 185, 160, 189, 210, 212, 184, 164, 157, 182])
-    hotspot = np.exp(-((x-253)/113)**2 - ((y-center)/49)**2)
-    light += hotspot[..., None] * np.array([.75,.50,.75], 'f')
-    light += np.exp(-((x-236)/163)**2-((y-230)/87)**2)[...,None] * np.array([.36,.20,.22], 'f')
-    # The two hot streaks run in opposite directions through the central band.
-    for cy, offset in [(sweep, 0), (220+29*cos(phase), pi)]:
-        line = 204 + (cy-204)*x/254
-        cx = 161 + 89*sin(phase+offset-1.3)
-        flare = np.exp(-((x-cx)/82)**2 - ((y-line)/14)**2)
-        light += flare[...,None] * np.array([.53,.31,.42], 'f')
-    light = np.clip(light, 0, 1)
+# Paired fixtures measured on the 316 px wide reference preview. Each track
+# gives the left beam's angle from vertical at 16 points in one sweep.
+# The matching right beam is reflected after accumulating the light.
+_STAGE_TRACKS = (
+    # position, spread, tint (0 = white, 1 = pink), intensity, angles in degrees
+    (145, .023, 0, 1.30, (-16, -19, -23, -27, -29, -29, -27, -24,
+                          -22, -19, -14, -9, -6, -6, -8, -12)),
+    (117, .046, 1, .96, (-2, 1, 4, 6, 6, 6, 4, 0,
+                         -6, -11, -15, -19, -22, -21, -14, -7)),
+    (122, .016, 1, .58, (-10, -6, -2, 1, 2, 1, -2, -5,
+                          -10, -15, -19, -22, -26, -26, -20, -14)),
+    (91, .013, 1, .74, (-32, -41, -47, -50, -48, -39, -30, -20,
+                        -12, -4, 3, 7, 8, -3, -13, -24)),
+    (78, .032, 0, 1.42, (-27, -20, -14, -10, -10, -14, -21, -28,
+                         -36, -40, -49, -56, -59, -56, -45, -34)),
+    (53, .019, 1, .97, (18, 17, 14, 4, -5, -16, -24, -32,
+                        -35, -34, -24, -16, -14, -4, 7, 17)),
+    (26, .029, 0, 1.38, (-19, -16, -19, -34, -53, -64, -57, -41,
+                         -29, -20, -14, -25, -52, -65, -53, -30)),
+)
+
+
+def stage_beams(t):
+    """Mirror the stage lighting rig and blend its beams in light space."""
+    x = np.arange(W, dtype='f')[None, :] + .5
+    height = H - .5 - np.arange(H, dtype='f')[:, None]
+    light = np.zeros((H, W, 3), dtype='f')
+    phase = tau * t
+    # The two closest pink lamps form a softer band above the center.
+    for origin, spread, pink, intensity, angles in _STAGE_TRACKS:
+        # Periodic cubic interpolation avoids abrupt turns at the keyframes.
+        pos = t * len(angles)
+        u = pos % 1
+        a, b, c, d = (angles[(int(pos) + k) % len(angles)] for k in (-1, 0, 1, 2))
+        angle = b + .5*u*(c-a + u*(2*a-5*b+4*c-d + u*(3*(b-c)+d-a)))
+        dx = x - W * origin / 316
+        radians = angle * pi / 180
+        offset = dx * cos(radians) - height * sin(radians)
+        radius = W / 600 + spread * height
+        distance = (offset / radius) ** 2
+        core = np.exp(-.5 * distance)
+        haze = .30 * np.exp(-.095 * distance) + .051 * np.exp(-.02 * distance)
+        # Focused white cores with purple spill. The pink spots widen into
+        # softer shafts and brighten where they overlap their mirror image.
+        power = intensity * (.95 + .08 * cos(phase*2 + origin))
+        white_mix = .36 + .39 * np.clip(1 - abs(angle)/12, 0, 1)
+        center = (1, white_mix, 1) if pink else (1, .98, 1)
+        edge = (.96, .04, .98) if pink else (1, .76, .89)
+        for k in range(3):
+            light[:, :, k] += power * (center[k] * core + edge[k] * haze)
+
+    light = light + light[:, ::-1]
+    # Low strip of reflected light along the stage floor.
+    floor = .8*np.exp(-(height / 4)**2) + .28*np.exp(-(height / 17)**2)
+    light += floor[..., None] * np.array((1, .42, 1), 'f')
+    return _encode_beam_light(np.clip(light, 0, 1))
+
+
+def _encode_beam_light(light):
     # Encode the same light output for VP9 with alpha and the mobile
     # black-key fallback. The latter ramps from 0.14 to 0.30 RGB RMS.
     rms = np.sqrt(np.mean(light**2, axis=2, keepdims=True))
@@ -141,13 +172,12 @@ def laser_glow(t):
     return Image.fromarray((np.concatenate((rgb, alpha), axis=2)*255).clip(0,255).astype('uint8'))
 
 
-def beams(t, mode):
+def club_lights(t):
     u = t*tau
     base = Image.new('RGB', (W, H))
     core = Image.new('RGB', (W, H))
     d, e = ImageDraw.Draw(base), ImageDraw.Draw(core)
     rng = random.Random(45)
-    pink, blue = (255, 35, 195), (125, 84, 255)
 
     def ray(x, y, a, width, color, power, widening=0):
         dx, dy = 1650*cos(a), 1650*sin(a)
@@ -160,29 +190,17 @@ def beams(t, mode):
         d.polygon(cone(2.5), tuple(int(v*power*.65) for v in color))
         e.polygon(cone(1), tuple(int((v*.45+140)*power) for v in color))
 
-    if mode == 0:
-        for i in range(17):
-            a = pi/2 + .88*sin(u + i*2.4) + .17*sin(2*u+i)
-            ray(270+33*sin(u), -75, a, rng.uniform(1.2, 5), (255, 248, 237),
-                .10 + .23*(.5+.5*cos(i*2.4+u)), 6)
-    else:
-        for i in range(12):
-            x = (i-5.5)*60+270
-            a = -pi/2 + (.69*sin(u+i%3*2.1) - .047*(i-5.5))
-            ray(x, 990, a, 2.8, (pink, (247, 102, 255), blue)[i%3],
-                .58+.37*cos(2*u+i)**2, 27 if i%3 else 6)
-
+    for i in range(17):
+        a = pi/2 + .88*sin(u + i*2.4) + .17*sin(2*u+i)
+        ray(270+33*sin(u), -75, a, rng.uniform(1.2, 5), (255, 248, 237),
+            .10 + .23*(.5+.5*cos(i*2.4+u)), 6)
     im = ImageChops.add(core.filter(BLUR(1.3)), base.filter(BLUR(6)))
-    im = ImageChops.add(im, base.filter(BLUR(26)), scale=1 if mode==0 else .81)
+    im = ImageChops.add(im, base.filter(BLUR(26)), scale=1)
     y, x = np.mgrid[0:1:240j, 0:1:135j].astype('f')
-    if mode == 0:
-        glow = 201*np.exp(-((x-.5-.065*sin(u))**2*30 + y*y*28))
-        shade = (.5+.5*np.cos(u + np.array([0, 2, 4.3])))**2
-        wash = glow[..., None] + 55*shade*(.4+.6*np.cos(3*x+2*y-u)**2)[..., None]
-        im = ImageChops.multiply(im, ImageOps.colorize(Image.linear_gradient('L').resize((W,H)), 'white', 'black'))
-    else:
-        falloff = np.exp(-((x-.5-.22*sin(u))**2*10+y*y*4))
-        wash = falloff[..., None]*[168, 55, 172]
+    glow = 201*np.exp(-((x-.5-.065*sin(u))**2*30 + y*y*28))
+    shade = (.5+.5*np.cos(u + np.array([0, 2, 4.3])))**2
+    wash = glow[..., None] + 55*shade*(.4+.6*np.cos(3*x+2*y-u)**2)[..., None]
+    im = ImageChops.multiply(im, ImageOps.colorize(Image.linear_gradient('L').resize((W,H)), 'white', 'black'))
     haze = Image.fromarray(wash.clip(0,255).astype('uint8')).resize((W,H))
     return light_plate(ImageChops.add(im, haze))
 
@@ -597,10 +615,10 @@ def feather(im, beam):
 
 
 EFFECTS = {
-    28: ('Club Lights', lambda t: beams(t, 0)),
+    28: ('Club Lights', club_lights),
     29: ('Laser Line Glow', laser_glow),
     30: ('Twin Disco Glow', disco),
-    31: ('Stage Beams', lambda t: beams(t, 2)),
+    31: ('Stage Beams', stage_beams),
     32: ('Cute Hearts', hearts),
     33: ('Reactions', reactions),
     34: ('Rose Shower', roses),
@@ -627,8 +645,8 @@ def render(number):
         with subprocess.Popen(command, stdin=subprocess.PIPE) as proc:
             for i in range(FRAMES):
                 im = draw_frame(i / FRAMES)
-                if number != 29:  # Laser Glow already encodes the mobile key ramp.
-                    im = feather(im, number in (28, 31))
+                if number not in (29, 31):  # These already encode the mobile key ramp.
+                    im = feather(im, number == 28)
                 proc.stdin.write(im.tobytes())
                 if i == 12:
                     if number == 33:
@@ -656,7 +674,7 @@ if __name__ == '__main__':
     catalog = {}
     for n, (name, _) in EFFECTS.items():
         key = f'effect_{n}'
-        version = {29: 3, 33: 2}.get(n, 1)
+        version = {29: 5, 31: 2, 33: 2}.get(n, 1)
         catalog[key] = dict(
             name=name, order=n, enabled=True, blend='screen',
             videoUrl=f'{URL}{key}.webm?v={version}',

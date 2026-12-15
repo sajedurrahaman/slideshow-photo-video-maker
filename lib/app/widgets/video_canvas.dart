@@ -23,8 +23,8 @@ class VideoCanvasSettings {
   }
 }
 
-/// Only the foreground is transformed. The background and editor handles
-/// stay in canvas coordinates, including when the clip is cropped.
+/// The clip and its reveal scale together. The timeline effect, background,
+/// and editor handles stay in canvas coordinates.
 class VideoCanvas extends StatefulWidget {
   const VideoCanvas({
     super.key,
@@ -32,6 +32,8 @@ class VideoCanvas extends StatefulWidget {
     required this.background,
     required this.child,
     required this.editing,
+    this.timelineEffect,
+    this.clipReveal,
     this.diamondProgress,
   });
 
@@ -39,6 +41,8 @@ class VideoCanvas extends StatefulWidget {
   final Widget background;
   final Widget child;
   final bool editing;
+  final Widget? timelineEffect;
+  final Widget? clipReveal;
   final ValueListenable<double>? diamondProgress;
 
   @override
@@ -47,6 +51,14 @@ class VideoCanvas extends StatefulWidget {
 
 class _VideoCanvasState extends State<VideoCanvas> {
   double _initialScale = 1;
+
+  @override
+  void didUpdateWidget(covariant VideoCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings != widget.settings) {
+      _initialScale = widget.settings.scale;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +98,14 @@ class _VideoCanvasState extends State<VideoCanvas> {
                     ),
             ),
           ),
+          ?widget.timelineEffect,
+          if (widget.clipReveal case final reveal?)
+            IgnorePointer(
+              child: Transform.scale(
+                scale: widget.settings.scale,
+                child: Center(child: reveal),
+              ),
+            ),
           if (widget.editing)
             const Positioned(
               top: 8,

@@ -1,0 +1,329 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../core/theme/app_theme.dart';
+import '../models/models.dart';
+import '../services/effect_overlay_service.dart';
+import 'editTool_sheet.dart';
+import 'effects_grid.dart';
+
+final localTransitions = [
+  for (final (key, name) in const [
+    ('hearts', 'Heart Burst'),
+    ('flare', 'Flare'),
+    ('flash', 'Flash'),
+    ('gold', 'Gold Rush'),
+    ('iris', 'Iris'),
+  ])
+    OverlayEffect(
+      id: 'cut_$key',
+      name: name,
+      assetPath: 'assets/video_transitions/$key.webm',
+      thumbPath: 'assets/video_transitions/$key.jpg',
+    ),
+];
+
+class CutVideo {
+  const CutVideo(this.effect, this.frames);
+  final OverlayEffect effect;
+  final List<FileImage> frames;
+
+  static Future<CutVideo> prepare(OverlayEffect effect) async {
+    final files = await EffectOverlayService.previewFrames(
+      effect: effect,
+      width: 360,
+      height: 360,
+    );
+    if (files.isEmpty) throw StateError('Empty transition');
+    return CutVideo(effect, files.map(FileImage.new).toList());
+  }
+}
+
+typedef CutTransition = ({CutVideo? video, double seconds});
+
+class CutMarker extends StatelessWidget {
+  const CutMarker({super.key, required this.selected, required this.onTap});
+
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Center(
+        child: Material(
+          elevation: 2,
+          color: selected ? AppColors.primary : Colors.white,
+          borderRadius: BorderRadius.circular(5),
+          child: Padding(
+            padding: const EdgeInsets.all(5),
+            child: CustomPaint(
+              size: const Size(14, 14),
+              painter: _JoinPainter(
+                selected ? Colors.white : AppColors.textDark,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _JoinPainter extends CustomPainter {
+  const _JoinPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(1, 2)
+      ..lineTo(13, 12)
+      ..lineTo(13, 2)
+      ..lineTo(1, 12)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 1.8,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_JoinPainter old) => color != old.color;
+}
+
+class TransitionSheet extends StatefulWidget {
+  const TransitionSheet({
+    super.key,
+    required this.value,
+    required this.maxSeconds,
+    required this.applyAll,
+    required this.onApplyAll,
+    required this.onChange,
+    required this.onPreview,
+    required this.onClose,
+    required this.onConfirm,
+  });
+
+  final CutTransition value;
+  final double maxSeconds;
+  final bool applyAll;
+  final ValueChanged<bool> onApplyAll;
+  final ValueChanged<CutTransition> onChange;
+  final VoidCallback onPreview;
+  final VoidCallback onClose;
+  final VoidCallback onConfirm;
+
+  @override
+  State<TransitionSheet> createState() => _TransitionSheetState();
+}
+
+class _TransitionSheetState extends State<TransitionSheet> {
+  String? _loading;
+  int _request = 0;
+
+  Future<void> _select(OverlayEffect? effect) async {
+    final request = ++_request;
+    setState(() => _loading = effect?.id);
+    try {
+      CutVideo? video;
+      if (effect != null) {
+        video = await CutVideo.prepare(effect);
+        if (!mounted || request != _request) return;
+        // Warm the bounded Flutter image cache before starting the cut.
+        for (final frame in video.frames) {
+          if (!mounted || request != _request) return;
+          Object? failure;
+          await precacheImage(
+            frame,
+            context,
+            onError: (error, _) => failure = error,
+          );
+          if (failure != null) throw failure!;
+        }
+      }
+      if (!mounted || request != _request) return;
+      widget.onChange((video: video, seconds: widget.value.seconds));
+      widget.onPreview();
+    } catch (_) {
+      if (mounted && request == _request) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not prepare ${effect?.name}. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted && request == _request) setState(() => _loading = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = widget.value;
+    return ColoredBox(
+      color: Colors.white,
+      child: Column(
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: widget.onClose,
+                  icon: const Icon(Icons.close),
+                ),
+                const Expanded(child: Center(child: SheetTitle('Transition'))),
+                IconButton(
+                  onPressed: _loading == null ? widget.onConfirm : null,
+                  icon: const Icon(Icons.check),
+                  color: AppColors.primary,
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 32,
+            child: Row(
+              children: [
+                Checkbox(
+                  activeColor: AppColors.primary,
+                  value: widget.applyAll,
+                  onChanged: (checked) => widget.onApplyAll(checked ?? false),
+                ),
+                GestureDetector(
+                  onTap: () => widget.onApplyAll(!widget.applyAll),
+                  child: const Text('Apply to all'),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: EffectsGrid(
+              effects: localTransitions,
+              selectedId: value.video?.effect.id,
+              downloadingId: _loading,
+              onSelect: _select,
+              onClear: () => _select(null),
+            ),
+          ),
+          SizedBox(
+            height: 42,
+            child: Row(
+              children: [
+                const SizedBox(width: 16),
+                const Text('0.1s'),
+                Expanded(
+                  child: Slider(
+                    min: 0.1,
+                    max: widget.maxSeconds,
+                    divisions: math.max(
+                      1,
+                      (widget.maxSeconds * 10).round() - 1,
+                    ),
+                    value: value.seconds,
+                    activeColor: AppColors.primary,
+                    onChanged: value.video == null || _loading != null
+                        ? null
+                        : (seconds) => widget.onChange((
+                            video: value.video,
+                            seconds: seconds,
+                          )),
+                    onChangeEnd: (_) => widget.onPreview(),
+                  ),
+                ),
+                SizedBox(
+                  width: 48,
+                  child: Text('${value.seconds.toStringAsFixed(1)}s'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Animate toward the cut on the outgoing clip and away on the incoming one.
+/// Correct drift on player updates and paint exact positions while scrubbing.
+class CutOverlay extends StatefulWidget {
+  const CutOverlay({
+    super.key,
+    required this.video,
+    required this.progress,
+    required this.playing,
+    required this.duration,
+  });
+
+  final CutVideo video;
+  final double progress;
+  final bool playing;
+  final Duration duration;
+
+  @override
+  State<CutOverlay> createState() => _CutOverlayState();
+}
+
+class _CutOverlayState extends State<CutOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController clock = AnimationController(vsync: this);
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(CutOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.playing ||
+        !clock.isAnimating ||
+        (clock.value - widget.progress).abs() > .12 ||
+        oldWidget.duration != widget.duration) {
+      _sync();
+    }
+  }
+
+  void _sync() {
+    clock.duration = widget.duration;
+    clock.value = widget.progress;
+    if (widget.playing) clock.forward();
+  }
+
+  @override
+  void dispose() {
+    clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedBuilder(
+      animation: clock,
+      builder: (context, _) {
+        final frames = widget.video.frames;
+        final progress = clock.value;
+        final index = (progress * (frames.length - 1)).round();
+        final opacity = (math.min(progress, 1 - progress) * 5).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: opacity,
+          child: Image(
+            image: frames[index],
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.expand(),
+          ),
+        );
+      },
+    ),
+  );
+}

@@ -37,18 +37,22 @@ void main() {
     progress.dispose();
   });
 
-  testWidgets('Pinch scales only the clip and double tap restores it', (
+  testWidgets('Pinch scales the clip and reveal inside the project canvas', (
     tester,
   ) async {
     final settings = VideoCanvasSettings();
     const clip = Key('clip');
     const fill = Key('fill');
+    const effect = Key('effect');
+    const reveal = Key('reveal');
     await tester.pumpWidget(
       MaterialApp(
         home: VideoCanvas(
           settings: settings,
           editing: true,
           background: const ColoredBox(key: fill, color: Colors.green),
+          timelineEffect: const SizedBox.expand(key: effect),
+          clipReveal: const SizedBox.expand(key: reveal),
           child: const SizedBox.expand(key: clip),
         ),
       ),
@@ -64,6 +68,11 @@ void main() {
     await tester.pump();
     expect(settings.scale, closeTo(0.5, 0.01));
     expect(tester.getTopLeft(find.byKey(clip)).dx, closeTo(200, 1));
+    expect(
+      tester.getTopLeft(find.byKey(reveal)),
+      tester.getTopLeft(find.byKey(clip)),
+    );
+    expect(tester.getTopLeft(find.byKey(effect)), Offset.zero);
     expect(tester.getTopLeft(find.byKey(fill)), Offset.zero);
     await tester.tapAt(const Offset(400, 300));
     await tester.pump(const Duration(milliseconds: 100));

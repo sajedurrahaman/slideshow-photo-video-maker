@@ -41,6 +41,7 @@ void main() {
     const Size(1080, 1920),
     const Size(1920, 1080),
     const Size(720, 720),
+    const Size(1080, 1440),
   ]) {
     testWidgets('Ratio preview with $source', (tester) async {
       final old = VideoPlayerPlatform.instance;
@@ -56,6 +57,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       final canvas = find.byType(VideoCanvas);
       expect(canvas, findsOneWidget);
+      final original = tester.getRect(canvas);
+      expect(original.size.aspectRatio, closeTo(source.aspectRatio, 0.0001));
+      expect(tester.getRect(find.byKey(const Key('video'))), original);
+      if (source.aspectRatio >= 1) {
+        expect(original.width, closeTo(360, 0.001));
+      }
       Future<void> tapLabel(String label) async {
         await tester.ensureVisible(find.text(label).last);
         await tester.pump();
@@ -92,7 +99,11 @@ void main() {
       await tapLabel('1:1');
       await tester.tap(find.byIcon(Icons.close).first);
       await tester.pump();
-      debugPrint('After X: ${tester.getSize(canvas).aspectRatio}');
+      await tapLabel('Ratio');
+      await tapLabel('Original');
+      await tester.tap(find.byIcon(Icons.check).first);
+      await tester.pump();
+      expect(tester.getRect(canvas), original);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
     });

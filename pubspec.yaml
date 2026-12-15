@@ -70,6 +70,7 @@ flutter:
     - assets/frames/
     - assets/music/
     - assets/effects/
+    - assets/video_transitions/
     - assets/animations/
     - assets/images/
     - assets/images/quickTools/
