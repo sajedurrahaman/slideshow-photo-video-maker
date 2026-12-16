@@ -4218,18 +4218,21 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           Expanded(
             child: GridView.builder(
               scrollDirection: Axis.vertical,
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 4,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 6,
-                childAspectRatio: 0.78,
+                mainAxisExtent:
+                    56 + MediaQuery.textScalerOf(context).scale(11) + 9,
+                crossAxisSpacing: 9,
+                mainAxisSpacing: 8,
               ),
               itemCount: options.length + 1,
               itemBuilder: (context, i) {
                 if (i == 0) {
                   final isSelected = selectedId == null;
-                  return InkWell(
+                  return _AnimationOptionCard(
+                    selected: isSelected,
+                    label: 'None',
                     onTap: () {
                       if (sel == null) return;
                       _ensureTrimSlots();
@@ -4244,46 +4247,20 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         }
                       });
                     },
-                    child: Column(
-                      children: [
-                        AspectRatio(
-                          aspectRatio: 1,
-                          child: PrimarySelectedBorder(
-                            selected: isSelected,
-                            borderRadius: 4,
-                            width: 2,
-                            unselectedColor: Colors.transparent,
-                            unselectedWidth: 0,
-                            child: const ColoredBox(
-                              color: Color(0xFFF2F2F2),
-                              child: Center(
-                                child: Icon(
-                                  Icons.block,
-                                  color: Color(0xFF9E9E9E),
-                                  size: 28,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'None',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: AppColors.textDark,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
+                    thumb: const Center(
+                      child: Icon(
+                        Icons.block,
+                        color: Colors.white54,
+                        size: 28,
+                      ),
                     ),
                   );
                 }
                 final anim = options[i - 1];
                 final isSelected = selectedId == anim.id;
-                return InkWell(
+                return _AnimationOptionCard(
+                  selected: isSelected,
+                  label: anim.name,
                   onTap: () {
                     if (sel == null) return;
                     _ensureTrimSlots();
@@ -4304,63 +4281,32 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
                     unawaited(run());
                   },
-                  child: Column(
+                  thumb: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      AspectRatio(
-                        aspectRatio: 1,
-                        child: PrimarySelectedBorder(
-                          selected: isSelected,
-                          borderRadius: 4,
-                          width: 2,
-                          unselectedColor: Colors.transparent,
-                          unselectedWidth: 0,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: ColoredBox(
-                              color: Colors.black,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  if (anim.id == VideoRevealAnim.diamondOutId)
-                                    const Icon(
-                                      Icons.diamond_outlined,
-                                      color: Colors.white,
-                                    )
-                                  else
-                                    MediaThumb(
-                                      path: anim.thumbPath.isNotEmpty
-                                          ? anim.thumbPath
-                                          : (anim.remoteThumbUrl ?? ''),
-                                    ),
-                                  if (anim.isRemote)
-                                    const Align(
-                                      alignment: Alignment.bottomRight,
-                                      child: Padding(
-                                        padding: EdgeInsets.all(3),
-                                        child: Icon(
-                                          Icons.cloud_download_outlined,
-                                          size: 14,
-                                          color: Colors.white70,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
+                      if (anim.id == VideoRevealAnim.diamondOutId)
+                        const Center(
+                          child: Icon(
+                            Icons.diamond_outlined,
+                            color: Colors.white,
+                          ),
+                        )
+                      else
+                        MediaThumb(
+                          path: anim.thumbPath.isNotEmpty
+                              ? anim.thumbPath
+                              : (anim.remoteThumbUrl ?? ''),
+                        ),
+                      if (anim.isRemote)
+                        const Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: Icon(
+                            Icons.cloud_download_outlined,
+                            size: 14,
+                            color: Colors.white70,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        anim.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: AppColors.textDark,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
                     ],
                   ),
                 );
@@ -5619,6 +5565,66 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           }
         });
       },
+    );
+  }
+}
+
+/// Animation tile matching the transition effect card: dark thumb, label bar,
+/// and a gradient ring when selected.
+class _AnimationOptionCard extends StatelessWidget {
+  const _AnimationOptionCard({
+    required this.selected,
+    required this.label,
+    required this.onTap,
+    required this.thumb,
+  });
+
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
+  final Widget thumb;
+
+  @override
+  Widget build(BuildContext context) {
+    final labelHeight = MediaQuery.textScalerOf(context).scale(11) + 9;
+    return GestureDetector(
+      onTap: onTap,
+      child: PrimarySelectedBorder(
+        selected: selected,
+        borderRadius: 9,
+        width: 2,
+        unselectedWidth: 2,
+        unselectedColor: Colors.transparent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ColoredBox(
+                color: const Color(0xff2c2c2e),
+                child: thumb,
+              ),
+            ),
+            Container(
+              height: labelHeight,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              color: selected ? AppColors.primarySoft : AppColors.surfaceAlt,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: selected
+                      ? const Color(0xff007c92)
+                      : AppColors.textDark,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
