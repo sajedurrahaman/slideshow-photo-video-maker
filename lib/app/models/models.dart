@@ -266,6 +266,12 @@ class OverlayEffect {
 
   bool get isBundledAsset => !isRemote && assetPath.startsWith('assets/');
 
+  String? get transitionMatteAsset => switch (id) {
+    'cut_flare' => 'assets/video_transitions/flare_mask.webm',
+    'cut_gold' => 'assets/video_transitions/gold_mask.webm',
+    _ => null,
+  };
+
   /// Soft-glow / Atmosphere effects use screen blending so their feathered
   /// edges never show a dark halo over bright video clips.
   bool get usesGlowScreenBlend => const {

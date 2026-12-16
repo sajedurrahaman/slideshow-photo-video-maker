@@ -73,13 +73,8 @@ class _PlacedVideoSticker {
   double ny;
   double scale;
 
-  _PlacedVideoSticker copy() => _PlacedVideoSticker(
-    id: id,
-    image: image,
-    nx: nx,
-    ny: ny,
-    scale: scale,
-  );
+  _PlacedVideoSticker copy() =>
+      _PlacedVideoSticker(id: id, image: image, nx: nx, ny: ny, scale: scale);
 }
 
 /// CapCut-style video editor chrome with ClipCraft (slideshow) colors.
@@ -94,7 +89,10 @@ class VideoEditorScreen extends StatefulWidget {
 
 class _VideoEditorScreenState extends State<VideoEditorScreen> {
   late List<String> _clips;
-  static const CutTransition _noCut = (video: null, seconds: 1.4);
+  static const CutTransition _noCut = (
+    video: null,
+    seconds: cutTransitionMaxSeconds,
+  );
   final _cuts = <CutTransition>[];
   int? _editingCut;
   int _cutRequest = 0;
@@ -168,6 +166,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   final Map<String, Future<List<String>>> _revealFrameJobs = {};
   final Map<String, List<ui.Image>> _revealImages = {};
   final Map<String, Future<List<ui.Image>>> _revealImageJobs = {};
+
   /// Asset size fingerprint for decoded images (invalidate after FX rebuild).
   final Map<String, String> _revealImageCacheKeys = {};
   bool _revealOverlayActive = false;
@@ -505,10 +504,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Future<void> _refreshRemoteCatalogs() async {
-    await Future.wait([
-      FxCatalogApi.refresh(),
-      EffectsCatalogApi.refresh(),
-    ]);
+    await Future.wait([FxCatalogApi.refresh(), EffectsCatalogApi.refresh()]);
     if (mounted) setState(() {});
   }
 
@@ -1696,9 +1692,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         final dirName =
             'vreveal_frames_${anim.id}_${base}_v32_${colorLen}_$matteLen';
         final hit = _revealFrameFiles[anim.id];
-        if (hit != null &&
-            hit.isNotEmpty &&
-            hit.first.contains(dirName)) {
+        if (hit != null && hit.isNotEmpty && hit.first.contains(dirName)) {
           return hit;
         }
         final dir = Directory(p.join(tmp.path, dirName));
@@ -2226,7 +2220,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   Widget build(BuildContext context) {
     final rs = AppResponsive.of(context);
     final grade = _filterSheetOpen ? _draftGrade : _savedGrade;
-    final expandedCatalog = (_filterSheetOpen && _expandedFilters) ||
+    final expandedCatalog =
+        (_filterSheetOpen && _expandedFilters) ||
         (_stickerSheetOpen && _expandedStickers);
 
     return Scaffold(
@@ -2442,9 +2437,16 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               // Fixed height: Animation close must not resize the preview ("bari").
               SizedBox(
                 height: _editingCut != null
-                    ? math.max(_bottomWorkspaceH, math.min(310.0, rs.height * .40))
-                    : expandedCatalog && MediaQuery.viewInsetsOf(context).bottom == 0
-                    ? math.max(_bottomWorkspaceH, math.min(360.0, rs.height * .43))
+                    ? math.max(
+                        _bottomWorkspaceH,
+                        math.min(310.0, rs.height * .40),
+                      )
+                    : expandedCatalog &&
+                          MediaQuery.viewInsetsOf(context).bottom == 0
+                    ? math.max(
+                        _bottomWorkspaceH,
+                        math.min(360.0, rs.height * .43),
+                      )
                     : _bottomWorkspaceH,
                 width: double.infinity,
                 // No AnimatedSwitcher cross-fade: keeping the outgoing timeline
@@ -2454,7 +2456,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         value: _draftCut,
                         maxSeconds: _maxCutDuration(_editingCut!),
                         applyAll: _applyAllCuts,
-                        onApplyAll: (all) => setState(() => _applyAllCuts = all),
+                        onApplyAll: (all) =>
+                            setState(() => _applyAllCuts = all),
                         onChange: (cut) => setState(() => _draftCut = cut),
                         onPreview: _previewCut,
                         onClose: () => _finishCut(false),
@@ -3073,7 +3076,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _visibleDuration(index),
       _visibleDuration(index + 1),
     );
-    return (shorter * 10).floor().clamp(1, 14) / 10;
+    return (shorter * 10).floor().clamp(
+          (cutTransitionMinSeconds * 10).round(),
+          (cutTransitionMaxSeconds * 10).round(),
+        ) /
+        10;
   }
 
   Iterable<Widget> _cutMarkers(double pps, double height) sync* {
@@ -3136,7 +3143,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _applyAllCuts = false;
       _draftCut = (
         video: saved.video,
-        seconds: math.min(saved.seconds, _maxCutDuration(index)),
+        seconds: math.max(
+          cutTransitionMinSeconds,
+          math.min(saved.seconds, _maxCutDuration(index)),
+        ),
       );
     });
     unawaited(_previewCut());
@@ -4102,9 +4112,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         : (isOut
               ? (sel < _clipOutRevealIds.length ? _clipOutRevealIds[sel] : null)
               : (sel < _clipRevealIds.length ? _clipRevealIds[sel] : null));
-    final options = isOut
-        ? FxCatalogApi.outCatalog
-        : FxCatalogApi.inCatalog;
+    final options = isOut ? FxCatalogApi.outCatalog : FxCatalogApi.inCatalog;
 
     // Fills green area (filmstrip + clip tools). Playback bar stays fixed above.
     final sheetH = (_timelinePanelH - _timelineHeaderH) + rs.h(72);
@@ -4147,8 +4155,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                                 ? FxCatalogApi.refreshOut()
                                 : FxCatalogApi.refreshIn())
                             .then((_) {
-                          if (mounted) setState(() {});
-                        }),
+                              if (mounted) setState(() {});
+                            }),
                       );
                       // Re-prepare existing selection on the new tab (if any).
                       final sel = _selectedClipIndex;
@@ -4162,9 +4170,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                                 : null);
                       final anim = FxCatalogApi.byId(id);
                       if (anim != null) {
-                        unawaited(
-                          _selectRevealAnim(anim, isOut: isOut),
-                        );
+                        unawaited(_selectRevealAnim(anim, isOut: isOut));
                       }
                     },
                     child: Padding(
@@ -4825,9 +4831,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           _animPhase = _VideoAnimPhase.inAnimation;
           _tool = null;
         });
-        unawaited(FxCatalogApi.refresh().then((_) {
-          if (mounted) setState(() {});
-        }));
+        unawaited(
+          FxCatalogApi.refresh().then((_) {
+            if (mounted) setState(() {});
+          }),
+        );
         // If clip already has an In FX, prepare it (loading → ready play).
         if (sel < _clipRevealIds.length) {
           final existing = FxCatalogApi.byId(_clipRevealIds[sel]);
@@ -4977,7 +4985,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   };
 
   Widget _buildFilterSheet() {
-    final frames = _clips.isEmpty ? null : _filmstripFrames[_clips[_activeIndex]];
+    final frames = _clips.isEmpty
+        ? null
+        : _filmstripFrames[_clips[_activeIndex]];
     final index = (_position.inMilliseconds * _filmstripFps / 1000).round();
     return VideoFilterSheet(
       grade: _draftGrade,
@@ -5602,7 +5612,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       },
     );
   }
-
 }
 
 /// CapCut/slideshow-style selected clip: white shell + trim handles.

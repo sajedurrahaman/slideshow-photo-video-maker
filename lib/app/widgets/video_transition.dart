@@ -10,11 +10,11 @@ import 'effects_grid.dart';
 
 final localTransitions = [
   for (final (key, name) in const [
-    ('hearts', 'Heart Burst'),
-    ('flare', 'Flare'),
-    ('flash', 'Flash'),
-    ('gold', 'Gold Rush'),
-    ('iris', 'Iris'),
+    ('hearts', 'Heart Confetti'),
+    ('flare', 'Star Tunnel'),
+    ('flash', 'Light Sweep'),
+    ('gold', 'Gold Spiral'),
+    ('iris', 'Violet Iris'),
   ])
     OverlayEffect(
       id: 'cut_$key',
@@ -29,11 +29,18 @@ class CutVideo {
   final OverlayEffect effect;
   final List<FileImage> frames;
 
+  /// The extracted preview keeps the source effect's frame cadence. This is
+  /// the default duration shown when the effect is first selected.
+  static const framesPerSecond = 30;
+  double get nativeSeconds => frames.length / framesPerSecond;
+
   static Future<CutVideo> prepare(OverlayEffect effect) async {
+    final size = effect.transitionMatteAsset != null ? 512 : 360;
     final files = await EffectOverlayService.previewFrames(
       effect: effect,
-      width: 360,
-      height: 360,
+      width: size,
+      height: size,
+      fps: framesPerSecond,
     );
     if (files.isEmpty) throw StateError('Empty transition');
     return CutVideo(effect, files.map(FileImage.new).toList());
@@ -41,6 +48,12 @@ class CutVideo {
 }
 
 typedef CutTransition = ({CutVideo? video, double seconds});
+
+/// Transition timing is intentionally kept in the same range as the mobile
+/// editor control: long enough to read, but short enough to avoid a sluggish
+/// cut. Keep these bounds shared by the picker and the editor state.
+const cutTransitionMinSeconds = 0.5;
+const cutTransitionMaxSeconds = 1.4;
 
 class CutMarker extends StatelessWidget {
   const CutMarker({super.key, required this.selected, required this.onTap});
@@ -132,6 +145,11 @@ class _TransitionSheetState extends State<TransitionSheet> {
   Future<void> _select(OverlayEffect? effect) async {
     final request = ++_request;
     setState(() => _loading = effect?.id);
+    if (effect != null && effect.id == widget.value.video?.effect.id) {
+      setState(() => _loading = null);
+      widget.onPreview();
+      return;
+    }
     try {
       CutVideo? video;
       if (effect != null) {
@@ -150,7 +168,13 @@ class _TransitionSheetState extends State<TransitionSheet> {
         }
       }
       if (!mounted || request != _request) return;
-      widget.onChange((video: video, seconds: widget.value.seconds));
+      final seconds = video == null
+          ? widget.value.seconds
+          : ((video.nativeSeconds * 10).round() / 10).clamp(
+              cutTransitionMinSeconds,
+              widget.maxSeconds,
+            );
+      widget.onChange((video: video, seconds: seconds));
       widget.onPreview();
     } catch (_) {
       if (mounted && request == _request) {
@@ -219,16 +243,25 @@ class _TransitionSheetState extends State<TransitionSheet> {
             child: Row(
               children: [
                 const SizedBox(width: 16),
-                const Text('0.1s'),
+                const Text('0.5s'),
                 Expanded(
                   child: Slider(
-                    min: 0.1,
+                    min: math.min(cutTransitionMinSeconds, widget.maxSeconds),
                     max: widget.maxSeconds,
                     divisions: math.max(
                       1,
-                      (widget.maxSeconds * 10).round() - 1,
+                      ((widget.maxSeconds -
+                                  math.min(
+                                    cutTransitionMinSeconds,
+                                    widget.maxSeconds,
+                                  )) *
+                              10)
+                          .round(),
                     ),
-                    value: value.seconds,
+                    value: value.seconds.clamp(
+                      math.min(cutTransitionMinSeconds, widget.maxSeconds),
+                      widget.maxSeconds,
+                    ),
                     activeColor: AppColors.primary,
                     onChanged: value.video == null || _loading != null
                         ? null
@@ -285,9 +318,10 @@ class _CutOverlayState extends State<CutOverlay>
   @override
   void didUpdateWidget(CutOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.playing ||
-        !clock.isAnimating ||
-        (clock.value - widget.progress).abs() > .12 ||
+    if (oldWidget.playing != widget.playing ||
+        (oldWidget.progress != widget.progress &&
+            (!widget.playing || (clock.value - widget.progress).abs() > .12)) ||
+        oldWidget.video != widget.video ||
         oldWidget.duration != widget.duration) {
       _sync();
     }
@@ -312,8 +346,13 @@ class _CutOverlayState extends State<CutOverlay>
       builder: (context, _) {
         final frames = widget.video.frames;
         final progress = clock.value;
-        final index = (progress * (frames.length - 1)).round();
-        final opacity = (math.min(progress, 1 - progress) * 5).clamp(0.0, 1.0);
+        final index = math.min(
+          (progress * frames.length).floor(),
+          frames.length - 1,
+        );
+        final opacity = widget.video.effect.transitionMatteAsset != null
+            ? 1.0
+            : (math.min(progress, 1 - progress) * 5).clamp(0.0, 1.0);
         return Opacity(
           opacity: opacity,
           child: Image(

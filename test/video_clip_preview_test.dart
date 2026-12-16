@@ -132,11 +132,20 @@ Future<void> _selectTransition(WidgetTester tester, String name) async {
   final cache = Directory.systemTemp.createTempSync('cut-preview-');
   addTearDown(() => cache.deleteSync(recursive: true));
   final base = effect.assetPath.split('/').last.split('.').first;
+  final version = switch (effect.id) {
+    'cut_flare' => 'v13_tunnel',
+    'cut_gold' => 'v15_gold_spiral',
+    _ => 'v10_webm',
+  };
+  final size = effect.transitionMatteAsset != null ? 512 : 360;
   final frames = Directory(
-    '${cache.path}/clipcraft_effect_frames_${effect.id}_${base}_360x360_v10_webm',
+    '${cache.path}/clipcraft_effect_frames_${effect.id}_${base}_${size}x${size}_${version}_30fps',
   )..createSync();
-  File('${frames.path}/effect_00001.png')
-      .writeAsBytesSync(img.encodePng(img.Image(width: 2, height: 2)));
+  final png = img.encodePng(img.Image(width: 2, height: 2));
+  for (var i = 0; i < 30; i++) {
+    File('${frames.path}/effect_${i.toString().padLeft(5, '0')}.png')
+        .writeAsBytesSync(png);
+  }
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     const MethodChannel('plugins.flutter.io/path_provider'),
     (_) async => cache.path,
@@ -157,6 +166,34 @@ Future<void> _selectTransition(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('Short and long cuts traverse the full effect sequence', (
+    tester,
+  ) async {
+    final effect = localTransitions.first;
+    final frames = List.generate(
+      30,
+      (i) => FileImage(File(effect.thumbPath), scale: i + 1.0),
+    );
+    final video = CutVideo(effect, frames);
+    for (final ms in [600, 700, 1400]) {
+      await tester.pumpWidget(
+        CutOverlay(
+          key: ValueKey(ms),
+          video: video,
+          progress: 0,
+          playing: true,
+          duration: Duration(milliseconds: ms),
+        ),
+      );
+      ImageProvider frame() => tester.widget<Image>(find.byType(Image)).image;
+      expect(frame(), frames.first);
+      await tester.pump(Duration(milliseconds: ms ~/ 2));
+      expect(frame(), frames[15]);
+      await tester.pump(Duration(milliseconds: ms ~/ 2 - 1));
+      expect(frame(), frames.last);
+    }
+  });
+
   testWidgets(
     'Transition grid shows only five bundled videos with Firestore populated',
     (tester) async {
@@ -199,20 +236,24 @@ void main() {
       await tester.pump();
       final grid = tester.widget<EffectsGrid>(find.byType(EffectsGrid));
       expect(grid.effects.map((effect) => effect.name), [
-        'Heart Burst',
-        'Flare',
-        'Flash',
-        'Gold Rush',
-        'Iris',
+        'Heart Confetti',
+        'Star Tunnel',
+        'Light Sweep',
+        'Gold Spiral',
+        'Violet Iris',
       ]);
       for (final effect in grid.effects) {
         expect(effect.isBundledAsset, isTrue);
         expect(File(effect.assetPath).lengthSync(), greaterThan(0));
         expect(File(effect.thumbPath).lengthSync(), greaterThan(0));
+        if (effect.transitionMatteAsset case final matte?) {
+          expect(File(matte).lengthSync(), greaterThan(0));
+        }
       }
       expect(find.text('Sparkles'), findsNothing);
       expect(find.byIcon(Icons.cloud_download_outlined), findsNothing);
       expect(tester.widget<Slider>(find.byType(Slider)).max, 1.4);
+      expect(tester.widget<Slider>(find.byType(Slider)).min, 0.5);
     },
   );
 
@@ -372,15 +413,16 @@ void main() {
     await tester.tap(find.byType(CutMarker));
     await tester.pump();
     expect(find.text('Transition'), findsOneWidget);
-    await _selectTransition(tester, 'Flare');
+    await _selectTransition(tester, 'Star Tunnel');
     await tester.pump();
+    expect(tester.widget<Slider>(find.byType(Slider)).value, 1.0);
     expect(platform.positions[1], const Duration(milliseconds: 1150));
     platform.completePlayer(1);
     await tester.pump();
     _expectPreview(2);
     expect(
       tester.widget<CutOverlay>(find.byType(CutOverlay)).video.effect.name,
-      'Flare',
+      'Star Tunnel',
     );
     platform.positions[2] = const Duration(seconds: 1);
     await tester.pump(const Duration(milliseconds: 200));
@@ -418,7 +460,7 @@ void main() {
     expect(markers, findsNWidgets(2));
     await tester.tap(markers.first);
     await tester.pump();
-    await _selectTransition(tester, 'Flash');
+    await _selectTransition(tester, 'Light Sweep');
     await tester.pump();
     final starts = platform.played.length;
     platform.positions[1] = const Duration(seconds: 1);
@@ -432,7 +474,7 @@ void main() {
     }
     expect(
       tester.widget<CutOverlay>(find.byType(CutOverlay)).video.effect.name,
-      'Flash',
+      'Light Sweep',
     );
     expect(platform.played.length, starts);
     await tester.tap(find.byIcon(Icons.check));

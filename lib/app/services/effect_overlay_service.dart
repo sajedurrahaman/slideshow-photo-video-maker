@@ -52,12 +52,13 @@ class EffectOverlayService {
     required OverlayEffect effect,
     required int width,
     required int height,
+    int fps = previewFps,
   }) async {
-    final key = '${effect.id}_${width}x$height';
+    final key = '${effect.id}_${width}x${height}_$fps';
     try {
       return await _frameJobs.putIfAbsent(
         key,
-        () => _extractFrames(effect, width, height),
+        () => _extractFrames(effect, width, height, fps),
       );
     } catch (_) {
       _frameJobs.remove(key);
@@ -69,10 +70,17 @@ class EffectOverlayService {
     OverlayEffect effect,
     int width,
     int height,
+    int fps,
   ) async {
     final tmp = await getTemporaryDirectory();
     // v10_webm (v11_glow for Snow, Fireflies, Atmosphere): Single-file WebM VP9 → RGBA PNGs.
-    final tag = effect.usesGlowScreenBlend ? 'v11_glow' : 'v10_webm';
+    final version = effect.usesGlowScreenBlend ? 'v11_glow' : 'v10_webm';
+    final frameVersion = switch (effect.id) {
+      'cut_flare' => 'v13_tunnel',
+      'cut_gold' => 'v15_gold_spiral',
+      _ => version,
+    };
+    final tag = fps == previewFps ? frameVersion : '${frameVersion}_${fps}fps';
     final srcBase = p.basenameWithoutExtension(effect.assetPath);
     final outputDir = Directory(
       p.join(
@@ -90,7 +98,7 @@ class EffectOverlayService {
     final source = await assetFilePath(effect.assetPath);
     final pattern = p.join(outputDir.path, 'effect_%05d.png');
     final baseVf =
-        'fps=$previewFps,'
+        'fps=$fps,'
         'scale=$width:$height:force_original_aspect_ratio=increase:flags=lanczos,'
         'crop=$width:$height,setsar=1,format=rgba';
 
@@ -107,10 +115,18 @@ class EffectOverlayService {
       // Soft-glow effects (Snow, Fireflies) use a wider key + blend to strip
       // dark outer halos completely.
       final keyArgs = effect.usesGlowScreenBlend ? '0.14:0.16' : '0.08:0.10';
-      final fallbackVf = '$baseVf,colorkey=0x000000:$keyArgs';
+      String fallback;
+      if (effect.transitionMatteAsset case final asset?) {
+        // Native VP9 drops alpha. Restore the authored transition opacity.
+        final matte = await assetFilePath(asset);
+        fallback = '-i "${_escape(matte)}" -filter_complex '
+            '"[1:v]format=gray[a];[0:v][a]alphamerge,$baseVf"';
+      } else {
+        fallback = '-vf "$baseVf,colorkey=0x000000:$keyArgs"';
+      }
       session = await FFmpegKit.execute(
         '-y -i "${_escape(source)}" '
-        '-vf "$fallbackVf" -start_number 1 "${_escape(pattern)}"',
+        '$fallback -start_number 1 "${_escape(pattern)}"',
       );
       returnCode = await session.getReturnCode();
     }
