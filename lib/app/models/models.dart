@@ -252,6 +252,7 @@ class OverlayEffect {
   final bool isRemote;
   final String? remoteVideoUrl;
   final String? remoteThumbUrl;
+  final String? remoteMatteUrl;
 
   const OverlayEffect({
     required this.id,
@@ -262,12 +263,14 @@ class OverlayEffect {
     this.isRemote = false,
     this.remoteVideoUrl,
     this.remoteThumbUrl,
+    this.remoteMatteUrl,
   });
 
   bool get isBundledAsset => !isRemote && assetPath.startsWith('assets/');
 
   String? get transitionMatteAsset => switch (id) {
     'cut_flare' => 'assets/video_transitions/flare_mask.webm',
+    'cut_flash' => 'assets/video_transitions/flash_mask.webm',
     'cut_gold' => 'assets/video_transitions/gold_mask.webm',
     _ => null,
   };
@@ -308,6 +311,7 @@ class OverlayEffect {
       isRemote: isRemote,
       remoteVideoUrl: remoteVideoUrl,
       remoteThumbUrl: remoteThumbUrl,
+      remoteMatteUrl: remoteMatteUrl,
     );
   }
 

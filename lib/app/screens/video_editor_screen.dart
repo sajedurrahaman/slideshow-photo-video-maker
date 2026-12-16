@@ -24,6 +24,7 @@ import '../models/video_grade.dart';
 import '../models/video_reveal_anim.dart';
 import '../services/effect_overlay_service.dart';
 import '../services/effects_catalog_api.dart';
+import '../services/transition_catalog_api.dart';
 import '../services/fx_catalog_api.dart';
 import '../services/text_overlay_host.dart';
 import '../widgets/editTool_sheet.dart';
@@ -504,7 +505,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Future<void> _refreshRemoteCatalogs() async {
-    await Future.wait([FxCatalogApi.refresh(), EffectsCatalogApi.refresh()]);
+    await Future.wait([FxCatalogApi.refresh(), EffectsCatalogApi.refresh(), TransitionCatalogApi.refresh()]);
     if (mounted) setState(() {});
   }
 
@@ -3120,9 +3121,21 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       final duration = math.min(effect.seconds, _maxCutDuration(i));
       final offset = time - _cutTime(i);
       if (offset.abs() > duration / 2) continue;
+      FileImage? adjacent;
+      final onIncoming = _activeIndex == i + 1;
+      if (video.effect.id == 'remote_cut_paper_ball') {
+        final other = onIncoming ? i : i + 1;
+        final stills = _filmstripFrames[_clips[other]];
+        if (stills != null && stills.isNotEmpty) {
+          final seconds = onIncoming ? _trimOut(other) : _trimIn(other);
+          adjacent = FileImage(File(stills[(seconds * _filmstripFps).floor().clamp(0, stills.length - 1)]));
+        }
+      }
       return CutOverlay(
         key: ValueKey(i),
         video: video,
+        adjacentFrame: adjacent,
+        showOutside: onIncoming,
         progress: (offset / duration + .5).clamp(0.0, 1.0),
         playing: _playing && !_loadingClip,
         duration: Duration(milliseconds: (duration * 1000).round()),
@@ -4206,11 +4219,16 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(8, 0, 12, 2),
+            child: GridView.builder(
+              scrollDirection: Axis.vertical,
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 6,
+                childAspectRatio: 0.78,
+              ),
               itemCount: options.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(width: 0),
               itemBuilder: (context, i) {
                 if (i == 0) {
                   final isSelected = selectedId == null;
@@ -4229,43 +4247,40 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         }
                       });
                     },
-                    child: SizedBox(
-                      width: 78,
-                      child: Column(
-                        children: [
-                          SizedBox(
-                            width: 56,
-                            height: 56,
-                            child: PrimarySelectedBorder(
-                              selected: isSelected,
-                              borderRadius: 4,
-                              width: 2,
-                              unselectedColor: Colors.transparent,
-                              unselectedWidth: 0,
-                              child: const ColoredBox(
-                                color: Color(0xFFF2F2F2),
-                                child: Center(
-                                  child: Icon(
-                                    Icons.block,
-                                    color: Color(0xFF9E9E9E),
-                                    size: 28,
-                                  ),
+                    child: Column(
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 1,
+                          child: PrimarySelectedBorder(
+                            selected: isSelected,
+                            borderRadius: 4,
+                            width: 2,
+                            unselectedColor: Colors.transparent,
+                            unselectedWidth: 0,
+                            child: const ColoredBox(
+                              color: Color(0xFFF2F2F2),
+                              child: Center(
+                                child: Icon(
+                                  Icons.block,
+                                  color: Color(0xFF9E9E9E),
+                                  size: 28,
                                 ),
                               ),
                             ),
                           ),
-                          const Text(
-                            'None',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: AppColors.textDark,
-                              fontWeight: FontWeight.w500,
-                            ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'None',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: AppColors.textDark,
+                            fontWeight: FontWeight.w500,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   );
                 }
@@ -4292,67 +4307,64 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
                     unawaited(run());
                   },
-                  child: SizedBox(
-                    width: 78,
-                    child: Column(
-                      children: [
-                        SizedBox(
-                          width: 56,
-                          height: 56,
-                          child: PrimarySelectedBorder(
-                            selected: isSelected,
-                            borderRadius: 4,
-                            width: 2,
-                            unselectedColor: Colors.transparent,
-                            unselectedWidth: 0,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: ColoredBox(
-                                color: Colors.black,
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    if (anim.id == VideoRevealAnim.diamondOutId)
-                                      const Icon(
-                                        Icons.diamond_outlined,
-                                        color: Colors.white,
-                                      )
-                                    else
-                                      MediaThumb(
-                                        path: anim.thumbPath.isNotEmpty
-                                            ? anim.thumbPath
-                                            : (anim.remoteThumbUrl ?? ''),
-                                      ),
-                                    if (anim.isRemote)
-                                      const Align(
-                                        alignment: Alignment.bottomRight,
-                                        child: Padding(
-                                          padding: EdgeInsets.all(3),
-                                          child: Icon(
-                                            Icons.cloud_download_outlined,
-                                            size: 14,
-                                            color: Colors.white70,
-                                          ),
+                  child: Column(
+                    children: [
+                      AspectRatio(
+                        aspectRatio: 1,
+                        child: PrimarySelectedBorder(
+                          selected: isSelected,
+                          borderRadius: 4,
+                          width: 2,
+                          unselectedColor: Colors.transparent,
+                          unselectedWidth: 0,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: ColoredBox(
+                              color: Colors.black,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (anim.id == VideoRevealAnim.diamondOutId)
+                                    const Icon(
+                                      Icons.diamond_outlined,
+                                      color: Colors.white,
+                                    )
+                                  else
+                                    MediaThumb(
+                                      path: anim.thumbPath.isNotEmpty
+                                          ? anim.thumbPath
+                                          : (anim.remoteThumbUrl ?? ''),
+                                    ),
+                                  if (anim.isRemote)
+                                    const Align(
+                                      alignment: Alignment.bottomRight,
+                                      child: Padding(
+                                        padding: EdgeInsets.all(3),
+                                        child: Icon(
+                                          Icons.cloud_download_outlined,
+                                          size: 14,
+                                          color: Colors.white70,
                                         ),
                                       ),
-                                  ],
-                                ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
                         ),
-                        Text(
-                          anim.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: AppColors.textDark,
-                            fontWeight: FontWeight.w500,
-                          ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        anim.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: AppColors.textDark,
+                          fontWeight: FontWeight.w500,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 );
               },

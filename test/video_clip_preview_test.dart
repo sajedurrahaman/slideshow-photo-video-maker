@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:clip_craft_slideshow/app/models/models.dart';
 import 'package:clip_craft_slideshow/app/screens/video_editor_screen.dart';
 import 'package:clip_craft_slideshow/app/services/effects_catalog_api.dart';
+import 'package:clip_craft_slideshow/app/services/transition_catalog_api.dart';
 import 'package:clip_craft_slideshow/app/widgets/editor_media_sheets.dart';
 import 'package:clip_craft_slideshow/app/widgets/effects_grid.dart';
 import 'package:clip_craft_slideshow/app/widgets/preparing_preview_overlay.dart';
@@ -134,6 +135,7 @@ Future<void> _selectTransition(WidgetTester tester, String name) async {
   final base = effect.assetPath.split('/').last.split('.').first;
   final version = switch (effect.id) {
     'cut_flare' => 'v13_tunnel',
+    'cut_flash' => 'v16_laser',
     'cut_gold' => 'v15_gold_spiral',
     _ => 'v10_webm',
   };
@@ -195,12 +197,30 @@ void main() {
   });
 
   testWidgets(
-    'Transition grid shows only five bundled videos with Firestore populated',
+    'Picker combines bundled cuts and remote transitions, excluding timeline effects',
     (tester) async {
       final loaded = EffectsCatalogApi.loaded;
       final remote = EffectsCatalogApi.remote;
       final error = EffectsCatalogApi.lastError;
+      final transitions = TransitionCatalogApi.remote;
+      TransitionCatalogApi.remote = const [
+        OverlayEffect(
+          id: 'remote_cut_glow_splash',
+          name: 'Glow Splash',
+          assetPath: '',
+          thumbPath: '',
+          isRemote: true,
+        ),
+        OverlayEffect(
+          id: 'remote_cut_paper_ball',
+          name: 'Paper Ball',
+          assetPath: '',
+          thumbPath: '',
+          isRemote: true,
+        ),
+      ];
       addTearDown(() {
+        TransitionCatalogApi.remote = transitions;
         EffectsCatalogApi.loaded = loaded;
         EffectsCatalogApi.remote = remote;
         EffectsCatalogApi.lastError = error;
@@ -238,11 +258,13 @@ void main() {
       expect(grid.effects.map((effect) => effect.name), [
         'Heart Confetti',
         'Star Tunnel',
-        'Light Sweep',
+        'Laser Split',
         'Gold Spiral',
         'Violet Iris',
+        'Glow Splash',
+        'Paper Ball',
       ]);
-      for (final effect in grid.effects) {
+      for (final effect in grid.effects.where((e) => !e.isRemote)) {
         expect(effect.isBundledAsset, isTrue);
         expect(File(effect.assetPath).lengthSync(), greaterThan(0));
         expect(File(effect.thumbPath).lengthSync(), greaterThan(0));
@@ -251,7 +273,7 @@ void main() {
         }
       }
       expect(find.text('Sparkles'), findsNothing);
-      expect(find.byIcon(Icons.cloud_download_outlined), findsNothing);
+      expect(find.byIcon(Icons.cloud_download_outlined), findsNWidgets(2));
       expect(tester.widget<Slider>(find.byType(Slider)).max, 1.4);
       expect(tester.widget<Slider>(find.byType(Slider)).min, 0.5);
     },
@@ -460,7 +482,7 @@ void main() {
     expect(markers, findsNWidgets(2));
     await tester.tap(markers.first);
     await tester.pump();
-    await _selectTransition(tester, 'Light Sweep');
+    await _selectTransition(tester, 'Laser Split');
     await tester.pump();
     final starts = platform.played.length;
     platform.positions[1] = const Duration(seconds: 1);
@@ -474,7 +496,7 @@ void main() {
     }
     expect(
       tester.widget<CutOverlay>(find.byType(CutOverlay)).video.effect.name,
-      'Light Sweep',
+      'Laser Split',
     );
     expect(platform.played.length, starts);
     await tester.tap(find.byIcon(Icons.check));

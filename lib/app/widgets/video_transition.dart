@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/models.dart';
 import '../services/effect_overlay_service.dart';
+import '../services/effects_catalog_api.dart';
+import '../services/transition_catalog_api.dart';
 import 'editTool_sheet.dart';
 import 'effects_grid.dart';
 
@@ -12,7 +14,7 @@ final localTransitions = [
   for (final (key, name) in const [
     ('hearts', 'Heart Confetti'),
     ('flare', 'Star Tunnel'),
-    ('flash', 'Light Sweep'),
+    ('flash', 'Laser Split'),
     ('gold', 'Gold Spiral'),
     ('iris', 'Violet Iris'),
   ])
@@ -35,7 +37,10 @@ class CutVideo {
   double get nativeSeconds => frames.length / framesPerSecond;
 
   static Future<CutVideo> prepare(OverlayEffect effect) async {
-    final size = effect.transitionMatteAsset != null ? 512 : 360;
+    effect = await EffectsCatalogApi.ensureLocalFiles(effect);
+    final size = effect.isRemote || effect.transitionMatteAsset != null
+        ? 512
+        : 360;
     final files = await EffectOverlayService.previewFrames(
       effect: effect,
       width: size,
@@ -231,7 +236,7 @@ class _TransitionSheetState extends State<TransitionSheet> {
           ),
           Expanded(
             child: EffectsGrid(
-              effects: localTransitions,
+              effects: [...localTransitions, ...TransitionCatalogApi.remote],
               selectedId: value.video?.effect.id,
               downloadingId: _loading,
               onSelect: _select,
@@ -294,12 +299,16 @@ class CutOverlay extends StatefulWidget {
     required this.progress,
     required this.playing,
     required this.duration,
+    this.adjacentFrame,
+    this.showOutside = false,
   });
 
   final CutVideo video;
   final double progress;
   final bool playing;
   final Duration duration;
+  final ImageProvider? adjacentFrame;
+  final bool showOutside;
 
   @override
   State<CutOverlay> createState() => _CutOverlayState();
@@ -350,10 +359,12 @@ class _CutOverlayState extends State<CutOverlay>
           (progress * frames.length).floor(),
           frames.length - 1,
         );
-        final opacity = widget.video.effect.transitionMatteAsset != null
+        final opacity =
+            widget.video.effect.isRemote ||
+                widget.video.effect.transitionMatteAsset != null
             ? 1.0
             : (math.min(progress, 1 - progress) * 5).clamp(0.0, 1.0);
-        return Opacity(
+        final overlay = Opacity(
           opacity: opacity,
           child: Image(
             image: frames[index],
@@ -362,7 +373,47 @@ class _CutOverlayState extends State<CutOverlay>
             errorBuilder: (_, _, _) => const SizedBox.expand(),
           ),
         );
+        final adjacent = widget.adjacentFrame;
+        if (adjacent == null) return overlay;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipPath(
+              clipper: _PaperReveal(
+                index / math.max(1, frames.length - 1),
+                widget.showOutside,
+              ),
+              child: ColoredBox(
+                color: Colors.black,
+                child: Image(image: adjacent, fit: BoxFit.contain),
+              ),
+            ),
+            overlay,
+          ],
+        );
       },
     ),
   );
+}
+
+class _PaperReveal extends CustomClipper<Path> {
+  const _PaperReveal(this.progress, this.outside);
+  final double progress;
+  final bool outside;
+
+  @override
+  Path getClip(Size size) {
+    final rect = Offset.zero & size;
+    final scale = math.max(size.width, size.height);
+    final radius =
+        (.80 * math.pow(progress, 2.45) + .026 * (progress / .13).clamp(0, 1)) *
+        scale;
+    final path = Path()..fillType = PathFillType.evenOdd;
+    if (outside) path.addRect(rect);
+    return path..addOval(Rect.fromCircle(center: rect.center, radius: radius));
+  }
+
+  @override
+  bool shouldReclip(_PaperReveal old) =>
+      old.progress != progress || old.outside != outside;
 }

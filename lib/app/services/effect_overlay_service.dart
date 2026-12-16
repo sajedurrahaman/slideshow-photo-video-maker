@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/models.dart';
+import 'remote_media_cache.dart';
 
 /// Loads and prepares bundled overlay animations for preview and export.
 class EffectOverlayService {
@@ -54,7 +55,7 @@ class EffectOverlayService {
     required int height,
     int fps = previewFps,
   }) async {
-    final key = '${effect.id}_${width}x${height}_$fps';
+    final key = '${effect.id}_${effect.assetPath}_${width}x${height}_$fps';
     try {
       return await _frameJobs.putIfAbsent(
         key,
@@ -77,6 +78,7 @@ class EffectOverlayService {
     final version = effect.usesGlowScreenBlend ? 'v11_glow' : 'v10_webm';
     final frameVersion = switch (effect.id) {
       'cut_flare' => 'v13_tunnel',
+      'cut_flash' => 'v16_laser',
       'cut_gold' => 'v15_gold_spiral',
       _ => version,
     };
@@ -116,7 +118,13 @@ class EffectOverlayService {
       // dark outer halos completely.
       final keyArgs = effect.usesGlowScreenBlend ? '0.14:0.16' : '0.08:0.10';
       String fallback;
-      if (effect.transitionMatteAsset case final asset?) {
+      String? mattePath = effect.transitionMatteAsset;
+      if (effect.remoteMatteUrl case final url?) {
+        mattePath = (await RemoteMediaCache.ensureDownloaded(
+          key: '${srcBase}_matte', url: url, ext: 'webm',
+        )).path;
+      }
+      if (mattePath case final asset?) {
         // Native VP9 drops alpha. Restore the authored transition opacity.
         final matte = await assetFilePath(asset);
         fallback = '-i "${_escape(matte)}" -filter_complex '
