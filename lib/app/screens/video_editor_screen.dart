@@ -2435,15 +2435,12 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               ),
               // Fixed play / time / undo row (never jumps when Animation/Speed opens).
               _buildPlaybackBar(rs),
-              // Fixed height: Animation close must not resize the preview ("bari").
+              // Fixed height: Animation / Transition close must not resize the preview.
+              // Transition uses the same slot as the Effects tool sheet.
               SizedBox(
-                height: _editingCut != null
-                    ? math.max(
-                        _bottomWorkspaceH,
-                        math.min(310.0, rs.height * .40),
-                      )
-                    : expandedCatalog &&
-                          MediaQuery.viewInsetsOf(context).bottom == 0
+                height: _editingCut == null &&
+                        expandedCatalog &&
+                        MediaQuery.viewInsetsOf(context).bottom == 0
                     ? math.max(
                         _bottomWorkspaceH,
                         math.min(360.0, rs.height * .43),

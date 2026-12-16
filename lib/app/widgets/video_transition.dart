@@ -204,32 +204,67 @@ class _TransitionSheetState extends State<TransitionSheet> {
           SizedBox(
             height: 44,
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 38,
+                    minHeight: 38,
+                  ),
                   onPressed: widget.onClose,
                   icon: const Icon(Icons.close),
                 ),
-                const Expanded(child: Center(child: SheetTitle('Transition'))),
+                SizedBox(width: 10),
+                const SheetTitle('Transition'),
+                Padding(
+                  padding: const EdgeInsets.only(left: 30),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: GestureDetector(
+                        onTap: () => widget.onApplyAll(!widget.applyAll),
+                        behavior: HitTestBehavior.opaque,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              widget.applyAll
+                                  ? Icons.check_box
+                                  : Icons.check_box_outline_blank,
+                              size: 18,
+                              color: widget.applyAll
+                                  ? AppColors.primary
+                                  : AppColors.textDark,
+                            ),
+                            const SizedBox(width: 4),
+                            const Text(
+                              'Apply to all',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 38,
+                    minHeight: 38,
+                  ),
                   onPressed: _loading == null ? widget.onConfirm : null,
                   icon: const Icon(Icons.check),
                   color: AppColors.primary,
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: 32,
-            child: Row(
-              children: [
-                Checkbox(
-                  activeColor: AppColors.primary,
-                  value: widget.applyAll,
-                  onChanged: (checked) => widget.onApplyAll(checked ?? false),
-                ),
-                GestureDetector(
-                  onTap: () => widget.onApplyAll(!widget.applyAll),
-                  child: const Text('Apply to all'),
                 ),
               ],
             ),
