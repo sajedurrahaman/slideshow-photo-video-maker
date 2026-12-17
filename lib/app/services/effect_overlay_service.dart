@@ -118,16 +118,20 @@ class EffectOverlayService {
       // dark outer halos completely.
       final keyArgs = effect.usesGlowScreenBlend ? '0.14:0.16' : '0.08:0.10';
       String fallback;
-      String? mattePath = effect.transitionMatteAsset;
+      String? mattePath =
+          effect.alphaMatteAssetPath ?? effect.transitionMatteAsset;
       if (effect.remoteMatteUrl case final url?) {
         mattePath = (await RemoteMediaCache.ensureDownloaded(
-          key: '${srcBase}_matte', url: url, ext: 'webm',
+          key: '${srcBase}_matte',
+          url: url,
+          ext: 'webm',
         )).path;
       }
       if (mattePath case final asset?) {
         // Native VP9 drops alpha. Restore the authored transition opacity.
         final matte = await assetFilePath(asset);
-        fallback = '-i "${_escape(matte)}" -filter_complex '
+        fallback =
+            '-i "${_escape(matte)}" -filter_complex '
             '"[1:v]format=gray[a];[0:v][a]alphamerge,$baseVf"';
       } else {
         fallback = '-vf "$baseVf,colorkey=0x000000:$keyArgs"';

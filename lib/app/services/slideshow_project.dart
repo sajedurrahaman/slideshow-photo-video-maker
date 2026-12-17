@@ -15,6 +15,7 @@ import 'package:image/image.dart' as img;
 
 import '../core/constants/app_constants.dart';
 import '../models/models.dart';
+import '../models/video_grade.dart';
 import 'effect_overlay_service.dart';
 import 'effects_catalog_api.dart';
 import 'frame_compositor.dart';
@@ -60,6 +61,13 @@ Map<String, Object> _preparePhotoInWorker(Map<String, Object> args) {
 
   final filter = PhotoFilterPreset.values[args['filter'] as int];
   var filtered = FrameCompositor.applyFilter(source, filter);
+  final gradeMatrix = (args['videoGradeMatrix'] as List?)
+      ?.whereType<num>()
+      .map((value) => value.toDouble())
+      .toList();
+  if (gradeMatrix != null && gradeMatrix.length == 20) {
+    filtered = FrameCompositor.applyColorMatrix(filtered, gradeMatrix);
+  }
   final cropLeft = (args['cropLeft'] as num?)?.toDouble() ?? 0;
   final cropTop = (args['cropTop'] as num?)?.toDouble() ?? 0;
   final cropWidthN = (args['cropWidth'] as num?)?.toDouble() ?? 1;
@@ -236,6 +244,10 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
 
   /// Active particle/FX overlay clip (null when overlay is off).
   OverlayEffect? selectedOverlayEffect;
+  OverlayEffect? startingRevealEffect;
+  OverlayEffect? endingRevealEffect;
+  double startingRevealDurationSec = 2;
+  double endingRevealDurationSec = 2;
 
   /// Source trim of the overlay clip (seconds within the effect video).
   double overlayClipStartSec = 0;
@@ -262,6 +274,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
   ExportQuality exportQuality = ExportQuality.p720;
   int backgroundArgb = 0xFF000000;
   PhotoFilterPreset globalFilter = PhotoFilterPreset.original;
+  VideoGrade videoGrade = const VideoGrade();
   TitleCard? startingCard;
   TitleCard? endingCard;
   @override
@@ -299,6 +312,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
 
   /// In-memory preview frames (uncompressed BMP — no JPEG).
   final List<Uint8List> _previewMemoryFrames = [];
+
   /// Pristine default (None) hold timeline — never mutated by effect splices.
   final List<Uint8List> _previewBaseMemoryFrames = [];
   final List<img.Image?> _decodedPreview = [];
@@ -326,6 +340,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
   /// After an effect is used, EVERY photo-pair strip for it stays cached.
   final LinkedHashMap<String, List<Uint8List>> _transitionStripCache =
       LinkedHashMap();
+
   /// ~8 effects × ~7 pairs (max photos) without evicting a just-used effect.
   static const int _transitionStripCacheMax = 64;
   final LinkedHashSet<String> _cachedEffectIds = LinkedHashSet();
@@ -598,6 +613,10 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     selectedTheme = AppThemes.all.first;
     isEffectOverlayEnabled = false;
     selectedOverlayEffect = null;
+    startingRevealEffect = null;
+    endingRevealEffect = null;
+    startingRevealDurationSec = 2;
+    endingRevealDurationSec = 2;
     overlayClipStartSec = 0;
     overlayClipEndSec = null;
     overlaySourceDurationSec = null;
@@ -613,6 +632,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     exportQuality = ExportQuality.p720;
     backgroundArgb = 0xFF000000;
     globalFilter = PhotoFilterPreset.original;
+    videoGrade = const VideoGrade();
     startingCard = null;
     endingCard = null;
     overlays.clear();
@@ -635,7 +655,8 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
         .cast<Map<String, dynamic>>();
     final restoredPhotos = photoMaps.map((m) {
       return SlideshowPhoto(
-        id: m['id'] as String? ??
+        id:
+            m['id'] as String? ??
             'photo_${DateTime.now().microsecondsSinceEpoch}',
         path: m['path'] as String,
         filter: enumByName(
@@ -643,7 +664,8 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
           m['filter'] as String?,
           PhotoFilterPreset.original,
         ),
-        durationSec: (m['durationSec'] as num?)?.toDouble() ??
+        durationSec:
+            (m['durationSec'] as num?)?.toDouble() ??
             AppConstants.defaultDurationSec,
         backgroundArgb: m['backgroundArgb'] as int?,
         backgroundBlurLevel: m['backgroundBlurLevel'] as int?,
@@ -707,7 +729,8 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     );
 
     selectedFrameAsset = map['selectedFrameAsset'] as String?;
-    slideDurationSec = (map['slideDurationSec'] as num?)?.toDouble() ??
+    slideDurationSec =
+        (map['slideDurationSec'] as num?)?.toDouble() ??
         AppConstants.defaultDurationSec;
     aspectRatio = enumByName(
       AspectPreset.values,
@@ -725,6 +748,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       map['globalFilter'] as String?,
       PhotoFilterPreset.original,
     );
+    videoGrade = _videoGradeFromJson(
+      map['videoGrade'] as Map<String, dynamic>?,
+    );
 
     final musicMap = map['music'] as Map<String, dynamic>?;
     if (musicMap == null) {
@@ -734,7 +760,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       music = MusicTrack(
         path: musicMap['path'] as String,
         title: musicMap['title'] as String? ?? 'Music',
-        duration: durationMs == null ? null : Duration(milliseconds: durationMs),
+        duration: durationMs == null
+            ? null
+            : Duration(milliseconds: durationMs),
         isAsset: musicMap['isAsset'] as bool? ?? false,
         volume: musicMap['volume'] as int? ?? 100,
         timelineStartSec:
@@ -763,15 +791,13 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     selectedOverlayEffect = effect;
     isEffectOverlayEnabled =
         map['isEffectOverlayEnabled'] as bool? ?? selectedOverlayEffect != null;
-    overlayClipStartSec =
-        (map['overlayClipStartSec'] as num?)?.toDouble() ?? 0;
+    overlayClipStartSec = (map['overlayClipStartSec'] as num?)?.toDouble() ?? 0;
     overlayClipEndSec = (map['overlayClipEndSec'] as num?)?.toDouble();
-    overlaySourceDurationSec =
-        (map['overlaySourceDurationSec'] as num?)?.toDouble();
+    overlaySourceDurationSec = (map['overlaySourceDurationSec'] as num?)
+        ?.toDouble();
     overlayTimelineStartSec =
         (map['overlayTimelineStartSec'] as num?)?.toDouble() ?? 0;
-    overlayTimelineEndSec =
-        (map['overlayTimelineEndSec'] as num?)?.toDouble();
+    overlayTimelineEndSec = (map['overlayTimelineEndSec'] as num?)?.toDouble();
 
     TitleCard? cardFrom(Map<String, dynamic>? m) {
       if (m == null) return null;
@@ -789,56 +815,59 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     overlays
       ..clear()
       ..addAll(
-        ((map['overlays'] as List?) ?? const []).cast<Map<String, dynamic>>().map(
-          (m) {
-            return SlideOverlay(
-              id: m['id'] as String? ??
-                  'overlay_${DateTime.now().microsecondsSinceEpoch}',
-              kind: enumByName(
-                OverlayKind.values,
-                m['kind'] as String?,
-                OverlayKind.text,
-              ),
-              nx: (m['nx'] as num?)?.toDouble() ?? 0.5,
-              ny: (m['ny'] as num?)?.toDouble() ?? 0.5,
-              scale: (m['scale'] as num?)?.toDouble() ?? 1,
-              rotation: (m['rotation'] as num?)?.toDouble() ?? 0,
-              text: m['text'] as String?,
-              colorArgb: m['colorArgb'] as int? ?? 0xFFFFFFFF,
-              opacity: (m['opacity'] as num?)?.toDouble() ?? 1,
-              fontFamily: m['fontFamily'] as String? ?? '',
-              fontWeight: m['fontWeight'] as int? ?? 700,
-              fontSize: (m['fontSize'] as num?)?.toDouble() ?? 20,
-              align: enumByName(
-                TextAlignMode.values,
-                m['align'] as String?,
-                TextAlignMode.center,
-              ),
-              textCase: enumByName(
-                TextCaseMode.values,
-                m['textCase'] as String?,
-                TextCaseMode.none,
-              ),
-              letterSpacing: (m['letterSpacing'] as num?)?.toDouble() ?? 0,
-              lineHeight: (m['lineHeight'] as num?)?.toDouble() ?? 1.2,
-              curve: (m['curve'] as num?)?.toDouble() ?? 0,
-              strokeColorArgb: m['strokeColorArgb'] as int?,
-              strokeWidth: (m['strokeWidth'] as num?)?.toDouble() ?? 0,
-              strokeDoubleColorArgb: m['strokeDoubleColorArgb'] as int?,
-              bgColorArgb: m['bgColorArgb'] as int?,
-              bgOpacity: (m['bgOpacity'] as num?)?.toDouble() ?? 0.15,
-              bgCorner: (m['bgCorner'] as num?)?.toDouble() ?? 10,
-              shadowColorArgb: m['shadowColorArgb'] as int?,
-              shadowDistance: (m['shadowDistance'] as num?)?.toDouble() ?? 4,
-              shadowAngle: (m['shadowAngle'] as num?)?.toDouble() ?? 45,
-              shadowOpacity: (m['shadowOpacity'] as num?)?.toDouble() ?? 0.6,
-              shadowBlur: (m['shadowBlur'] as num?)?.toDouble() ?? 6,
-              gradientEndArgb: m['gradientEndArgb'] as int?,
-              templateId: m['templateId'] as String?,
-              stickerEmoji: m['stickerEmoji'] as String?,
-            );
-          },
-        ),
+        ((map['overlays'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map((m) {
+              return SlideOverlay(
+                id:
+                    m['id'] as String? ??
+                    'overlay_${DateTime.now().microsecondsSinceEpoch}',
+                kind: enumByName(
+                  OverlayKind.values,
+                  m['kind'] as String?,
+                  OverlayKind.text,
+                ),
+                nx: (m['nx'] as num?)?.toDouble() ?? 0.5,
+                ny: (m['ny'] as num?)?.toDouble() ?? 0.5,
+                scale: (m['scale'] as num?)?.toDouble() ?? 1,
+                rotation: (m['rotation'] as num?)?.toDouble() ?? 0,
+                text: m['text'] as String?,
+                colorArgb: m['colorArgb'] as int? ?? 0xFFFFFFFF,
+                opacity: (m['opacity'] as num?)?.toDouble() ?? 1,
+                fontFamily: m['fontFamily'] as String? ?? '',
+                fontWeight: m['fontWeight'] as int? ?? 700,
+                fontSize: (m['fontSize'] as num?)?.toDouble() ?? 20,
+                align: enumByName(
+                  TextAlignMode.values,
+                  m['align'] as String?,
+                  TextAlignMode.center,
+                ),
+                textCase: enumByName(
+                  TextCaseMode.values,
+                  m['textCase'] as String?,
+                  TextCaseMode.none,
+                ),
+                letterSpacing: (m['letterSpacing'] as num?)?.toDouble() ?? 0,
+                lineHeight: (m['lineHeight'] as num?)?.toDouble() ?? 1.2,
+                curve: (m['curve'] as num?)?.toDouble() ?? 0,
+                strokeColorArgb: m['strokeColorArgb'] as int?,
+                strokeWidth: (m['strokeWidth'] as num?)?.toDouble() ?? 0,
+                strokeDoubleColorArgb: m['strokeDoubleColorArgb'] as int?,
+                bgColorArgb: m['bgColorArgb'] as int?,
+                bgOpacity: (m['bgOpacity'] as num?)?.toDouble() ?? 0.15,
+                bgCorner: (m['bgCorner'] as num?)?.toDouble() ?? 10,
+                shadowColorArgb: m['shadowColorArgb'] as int?,
+                shadowDistance: (m['shadowDistance'] as num?)?.toDouble() ?? 4,
+                shadowAngle: (m['shadowAngle'] as num?)?.toDouble() ?? 45,
+                shadowOpacity: (m['shadowOpacity'] as num?)?.toDouble() ?? 0.6,
+                shadowBlur: (m['shadowBlur'] as num?)?.toDouble() ?? 6,
+                gradientEndArgb: m['gradientEndArgb'] as int?,
+                templateId: m['templateId'] as String?,
+                stickerEmoji: m['stickerEmoji'] as String?,
+                stickerImagePath: m['stickerImagePath'] as String?,
+                stickerImageIsAsset: m['stickerImageIsAsset'] as bool? ?? false,
+              );
+            }),
       );
 
     activeDraftId = map['id'] as String?;
@@ -955,11 +984,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     }
   }
 
-  void updatePhoto(
-    int index,
-    SlideshowPhoto photo, {
-    bool bakePreview = true,
-  }) {
+  void updatePhoto(int index, SlideshowPhoto photo, {bool bakePreview = true}) {
     if (index < 0 || index >= photos.length) return;
     final previous = photos[index];
     _recordHistory();
@@ -1149,8 +1174,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       try {
         final resolved = await EffectsCatalogApi.ensureLocalFiles(current);
         selectedOverlayEffect = resolved;
-        final i =
-            EffectsCatalogApi.remote.indexWhere((e) => e.id == resolved.id);
+        final i = EffectsCatalogApi.remote.indexWhere(
+          (e) => e.id == resolved.id,
+        );
         if (i >= 0) EffectsCatalogApi.remote[i] = resolved;
       } catch (e, st) {
         debugPrint('Effect ensure failed (${current.id}): $e\n$st');
@@ -1187,6 +1213,21 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       overlayTimelineEndSec = null;
     }
     commitOverlayEffect(resetClip: false);
+  }
+
+  void setEdgeRevealEffect(
+    OverlayEffect? effect, {
+    required bool starting,
+    double? durationSec,
+  }) {
+    if (starting) {
+      startingRevealEffect = effect;
+      if (durationSec != null) startingRevealDurationSec = durationSec;
+    } else {
+      endingRevealEffect = effect;
+      if (durationSec != null) endingRevealDurationSec = durationSec;
+    }
+    notifyListeners();
   }
 
   void clearOverlayEffect() {
@@ -1290,8 +1331,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
   }
 
   /// True while default warm / effect strip bake is running (block other taps).
-  bool get isSlideEffectBusy =>
-      isPreparingPreview || _isWarmingPreviewCache;
+  bool get isSlideEffectBusy => isPreparingPreview || _isWarmingPreviewCache;
 
   /// Transition used between `photos[fromIndex]` and the next photo.
   SlideTransitionOption transitionForJunction(int fromIndex) {
@@ -1899,7 +1939,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     }
     var segmentStart = startingCard == null
         ? 0
-        : frameCountForDuration(startingCard!.durationSec).clamp(4, 300).toInt();
+        : frameCountForDuration(startingCard!.durationSec)
+              .clamp(4, 300)
+              .toInt();
     for (var i = 0; i < photoIndex; i++) {
       segmentStart += _previewSegmentCounts[i];
     }
@@ -1936,8 +1978,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     required bool hasIncoming,
     required int fullTrans,
   }) {
-    var outTake =
-        hasOutgoing ? AppConstants.transitionOutFrames(fullTrans) : 0;
+    var outTake = hasOutgoing ? AppConstants.transitionOutFrames(fullTrans) : 0;
     var inTake = hasIncoming ? AppConstants.transitionInFrames(fullTrans) : 0;
     if (outTake + inTake <= totalFrames) return (outTake, inTake);
     // Short clip: shrink both sides to fit.
@@ -1949,8 +1990,10 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     }
     final outH = AppConstants.transitionOutFrames(fullTrans);
     final inH = AppConstants.transitionInFrames(fullTrans);
-    final scaledOut =
-        ((outH / (outH + inH)) * totalFrames).round().clamp(0, totalFrames);
+    final scaledOut = ((outH / (outH + inH)) * totalFrames).round().clamp(
+      0,
+      totalFrames,
+    );
     return (scaledOut, totalFrames - scaledOut);
   }
 
@@ -2028,8 +2071,10 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
           : frameCountForDuration(photos[i].durationSec);
     }
     // Demo spans end of A + start of B (full transition across the cut).
-    final start =
-        (origin + totalA - playOut).clamp(0, _previewMemoryFrames.length - 1);
+    final start = (origin + totalA - playOut).clamp(
+      0,
+      _previewMemoryFrames.length - 1,
+    );
     final end = (origin + totalA + playIn)
         .clamp(0, _previewMemoryFrames.length)
         .toInt();
@@ -2185,10 +2230,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     final liveSelection = transitionOption == null;
     final perJunction = liveSelection && junctionTransitionIds.isNotEmpty;
     final option = transitionOption ?? selectedSlideTransition;
-    final key = _buildPreviewCacheKey(
-      option,
-      includeJunctions: liveSelection,
-    );
+    final key = _buildPreviewCacheKey(option, includeJunctions: liveSelection);
     if (_previewCacheKey == key && _previewMemoryFrames.isNotEmpty) {
       isPreviewReady = true;
       isPreparingPreview = false;
@@ -2234,7 +2276,8 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       }
       _previewCacheKey = key;
       _previewBaseCacheKey = baseKey;
-      final forSelected = key ==
+      final forSelected =
+          key ==
           _buildPreviewCacheKey(
             selectedSlideTransition,
             includeJunctions: liveSelection,
@@ -2661,7 +2704,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
         decoded: decoded,
         layers: layers,
         generation: generation,
-        transitionOption: perJunction ? transitionForJunction(i) : transitionOption,
+        transitionOption: perJunction
+            ? transitionForJunction(i)
+            : transitionOption,
         overlays: overlays,
         frameCursor: cursor,
       );
@@ -2779,10 +2824,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     final totalFrames = frameCountForDuration(photo.durationSec);
     final fullTrans = AppConstants.previewFramesPerTransition;
 
-    final inOption =
-        index > 0 ? transitionForJunction(index - 1) : null;
-    final hasIncoming = inOption != null &&
-        inOption.type != SlideTransitionType.none;
+    final inOption = index > 0 ? transitionForJunction(index - 1) : null;
+    final hasIncoming =
+        inOption != null && inOption.type != SlideTransitionType.none;
     final hasOutgoing =
         index < pairs && transitionOption.type != SlideTransitionType.none;
 
@@ -2897,7 +2941,8 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       } else {
         final option = transitionOption;
         final staticFrom =
-            !_photoHasMotion(photo) || (animInFrames == 0 && animOutFrames == 0);
+            !_photoHasMotion(photo) ||
+            (animInFrames == 0 && animOutFrames == 0);
         for (var t = 0; t < outTake; t++) {
           if (generation != _previewGeneration) return null;
           final fromFrame = staticFrom
@@ -3136,6 +3181,60 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     notifyListeners();
   }
 
+  void setVideoGrade(VideoGrade grade) {
+    videoGrade = grade;
+    notifyListeners();
+  }
+
+  void replaceStickerImageOverlays(List<SlideOverlay> replacements) {
+    overlays.removeWhere(
+      (overlay) => overlay.stickerImagePath?.isNotEmpty ?? false,
+    );
+    overlays.addAll(replacements);
+    notifyListeners();
+  }
+
+  void clearStickerImageOverlays() {
+    overlays.removeWhere(
+      (overlay) => overlay.stickerImagePath?.isNotEmpty ?? false,
+    );
+    notifyListeners();
+  }
+
+  static VideoGrade _videoGradeFromJson(Map<String, dynamic>? raw) {
+    if (raw == null) return const VideoGrade();
+    final look = VideoLook.values
+        .where((value) => value.name == raw['look'])
+        .firstOrNull;
+    final adjustments = <VideoAdjustment, double>{};
+    final saved = raw['adjustments'];
+    if (saved is Map) {
+      for (final entry in saved.entries) {
+        final key = VideoAdjustment.values
+            .where((value) => value.name == entry.key)
+            .firstOrNull;
+        if (key != null && entry.value is num) {
+          adjustments[key] = (entry.value as num).toDouble();
+        }
+      }
+    }
+    return VideoGrade(
+      look: look ?? VideoLook.normal,
+      strength: (raw['strength'] as num?)?.toDouble() ?? 1,
+      adjustments: adjustments,
+      curve:
+          (raw['curve'] as List?)
+              ?.whereType<num>()
+              .map((value) => value.toDouble())
+              .toList() ??
+          const [0, 0, 0],
+      wheel: Offset(
+        (raw['wheelX'] as num?)?.toDouble() ?? 0,
+        (raw['wheelY'] as num?)?.toDouble() ?? 0,
+      ),
+    );
+  }
+
   void setStartingCard(TitleCard? card) {
     startingCard = card;
     notifyListeners();
@@ -3180,8 +3279,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
   Future<_PreparedPhotoLayers> _preparePhotoLayers(
     SlideshowPhoto photo,
     int w,
-    int h,
-  ) async {
+    int h, {
+    bool applyVideoGrade = false,
+  }) async {
     final bytes = await File(photo.path).readAsBytes();
     // Full-resolution JPEG decode, filtering and resize can take long enough
     // to trigger an Android ANR when run on the UI isolate (especially after
@@ -3202,6 +3302,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       'flipped': photo.flipped,
       'rotationQuarterTurns': photo.rotationQuarterTurns,
     };
+    if (applyVideoGrade) {
+      workerArgs['videoGradeMatrix'] = videoGrade.colorMatrix;
+    }
     final blurLevel = photo.backgroundBlurLevel;
     if (blurLevel != null) {
       workerArgs['backgroundBlurLevel'] = blurLevel;
@@ -3265,7 +3368,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       final photoLayers = <_PreparedPhotoLayers>[];
       for (final photo in photos) {
         if (cancelled()) return false;
-        photoLayers.add(await _preparePhotoLayers(photo, w, h));
+        photoLayers.add(
+          await _preparePhotoLayers(photo, w, h, applyVideoGrade: true),
+        );
       }
       if (photoLayers.length < 2) {
         throw Exception('Could not decode enough photos');
@@ -3276,29 +3381,69 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
 
       // Bake FX with the same JPEG proxies + screenBlend as live preview so
       // export does not pick up FFmpeg full-res screen haze.
-      var exportEffect = isEffectOverlayEnabled
-          ? selectedOverlayEffect
-          : null;
-      if (exportEffect != null &&
-          exportEffect.isRemote &&
-          (exportEffect.assetPath.isEmpty ||
-              !File(exportEffect.assetPath).existsSync())) {
-        exportEffect = await EffectsCatalogApi.ensureLocalFiles(exportEffect);
-        selectedOverlayEffect = exportEffect;
+      final exportEffects =
+          <
+            ({
+              OverlayEffect effect,
+              List<File> files,
+              double start,
+              double end,
+              bool edge,
+            })
+          >[];
+      final exportEffectSpecs =
+          <({OverlayEffect? effect, double start, double end, bool edge})>[];
+      if (isEffectOverlayEnabled && selectedOverlayEffect != null) {
+        exportEffectSpecs.add((
+          effect: selectedOverlayEffect,
+          start: overlayTimelineStartSec,
+          end: overlayTimelineEndSec ?? estimatedDurationSec,
+          edge: false,
+        ));
       }
-      List<File> effectFrameFiles = const [];
-      final OverlayBlendMode? exportBlend = exportEffect?.blend;
-      if (exportEffect != null) {
-        final (ew, eh) = EffectOverlayService.cappedSize(w, h, maxSide: 720);
-        effectFrameFiles = await EffectOverlayService.previewFrames(
-          effect: exportEffect,
+      if (startingRevealEffect != null) {
+        exportEffectSpecs.add((
+          effect: startingRevealEffect,
+          start: 0,
+          end: math.min(estimatedDurationSec, startingRevealDurationSec),
+          edge: true,
+        ));
+      }
+      if (endingRevealEffect != null) {
+        exportEffectSpecs.add((
+          effect: endingRevealEffect,
+          start: math.max(0.0, estimatedDurationSec - endingRevealDurationSec),
+          end: estimatedDurationSec,
+          edge: true,
+        ));
+      }
+      final (ew, eh) = EffectOverlayService.cappedSize(w, h, maxSide: 720);
+      for (var spec in exportEffectSpecs) {
+        var effect = spec.effect!;
+        if (effect.isRemote &&
+            (effect.assetPath.isEmpty ||
+                !File(effect.assetPath).existsSync())) {
+          effect = await EffectsCatalogApi.ensureLocalFiles(effect);
+          if (!spec.edge) selectedOverlayEffect = effect;
+        }
+        final files = await EffectOverlayService.previewFrames(
+          effect: effect,
           width: ew,
           height: eh,
         );
-        if (overlaySourceDurationSec == null && effectFrameFiles.isNotEmpty) {
+        if (!spec.edge &&
+            overlaySourceDurationSec == null &&
+            files.isNotEmpty) {
           overlaySourceDurationSec =
-              effectFrameFiles.length / EffectOverlayService.previewFps;
+              files.length / EffectOverlayService.previewFps;
         }
+        exportEffects.add((
+          effect: effect,
+          files: files,
+          start: spec.start,
+          end: spec.end,
+          edge: spec.edge,
+        ));
       }
 
       // ---- Export speed: bake static layers once (was redone every frame) ----
@@ -3327,8 +3472,10 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
         );
       }
 
-      // Decode+resize each FX jpeg once; reuse across timeline frames.
-      final fxCache = List<img.Image?>.filled(effectFrameFiles.length, null);
+      // Decode+resize each FX frame once; reuse across timeline frames.
+      final fxCaches = exportEffects
+          .map((effect) => List<img.Image?>.filled(effect.files.length, null))
+          .toList(growable: false);
 
       final frames = <File>[];
       var frameIndex = 0;
@@ -3336,34 +3483,42 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       var lastProgressReport = -1;
 
       Future<img.Image> applyExportEffect(img.Image image) async {
-        if (exportEffect == null || effectFrameFiles.isEmpty) return image;
         final t = frameIndex / exportFps;
-        if (!isEffectVisibleAt(t)) return image;
-        final local = effectLocalSecAt(t);
-        final idx =
-            (local * EffectOverlayService.previewFps).floor() %
-            effectFrameFiles.length;
-        var fx = fxCache[idx];
-        if (fx == null) {
-          fx = TransitionEngine.decode(
-            await effectFrameFiles[idx].readAsBytes(),
-          );
-          if (fx != null && (fx.width != w || fx.height != h)) {
-            fx = img.copyResize(
+        var result = image;
+        for (var i = 0; i < exportEffects.length; i++) {
+          final layer = exportEffects[i];
+          if (layer.files.isEmpty ||
+              t < layer.start ||
+              t >= layer.end ||
+              (!layer.edge && !isEffectVisibleAt(t))) {
+            continue;
+          }
+          final local = layer.edge ? t - layer.start : effectLocalSecAt(t);
+          final idx =
+              (local * EffectOverlayService.previewFps).floor() %
+              layer.files.length;
+          var fx = fxCaches[i][idx];
+          if (fx == null) {
+            fx = TransitionEngine.decode(await layer.files[idx].readAsBytes());
+            if (fx != null && (fx.width != w || fx.height != h)) {
+              fx = img.copyResize(
+                fx,
+                width: w,
+                height: h,
+                interpolation: img.Interpolation.linear,
+              );
+            }
+            fxCaches[i][idx] = fx;
+          }
+          if (fx != null) {
+            result = EffectOverlayService.compose(
+              result,
               fx,
-              width: w,
-              height: h,
-              interpolation: img.Interpolation.linear,
+              blend: layer.effect.blend,
             );
           }
-          fxCache[idx] = fx;
         }
-        if (fx == null || exportBlend == null) return image;
-        return EffectOverlayService.compose(
-          image,
-          fx,
-          blend: exportBlend,
-        );
+        return result;
       }
 
       Future<void> writeFrame(img.Image image) async {
@@ -3435,8 +3590,8 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
         final photo = photos[i];
         final totalFrames = exportFrameCountForDuration(photo.durationSec);
         final fullTrans = AppConstants.framesPerTransition;
-        final hasIncoming = inOption != null &&
-            inOption.type != SlideTransitionType.none;
+        final hasIncoming =
+            inOption != null && inOption.type != SlideTransitionType.none;
         final hasOutgoing =
             i < pairs && outOption.type != SlideTransitionType.none;
         final (outTake, inTake) = _transitionTakes(

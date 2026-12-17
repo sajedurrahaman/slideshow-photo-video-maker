@@ -301,6 +301,17 @@ class DraftService {
       'exportQuality': project.exportQuality.name,
       'backgroundArgb': project.backgroundArgb,
       'globalFilter': project.globalFilter.name,
+      'videoGrade': {
+        'look': project.videoGrade.look.name,
+        'strength': project.videoGrade.strength,
+        'adjustments': {
+          for (final entry in project.videoGrade.adjustments.entries)
+            entry.key.name: entry.value,
+        },
+        'curve': project.videoGrade.curve,
+        'wheelX': project.videoGrade.wheel.dx,
+        'wheelY': project.videoGrade.wheel.dy,
+      },
       'music': musicJson,
       'isEffectOverlayEnabled': project.isEffectOverlayEnabled,
       'overlayEffectId': project.selectedOverlayEffect?.id,
@@ -428,5 +439,7 @@ class DraftService {
     'gradientEndArgb': o.gradientEndArgb,
     'templateId': o.templateId,
     'stickerEmoji': o.stickerEmoji,
+    'stickerImagePath': o.stickerImagePath,
+    'stickerImageIsAsset': o.stickerImageIsAsset,
   };
 }

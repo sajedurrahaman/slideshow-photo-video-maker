@@ -1,4 +1,6 @@
 import 'dart:ui' as ui;
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +12,27 @@ import '../widgets/text_overlay_paint.dart';
 
 /// Bakes filters, letterbox BG, frame overlay, text & stickers into frames.
 class FrameCompositor {
+  static img.Image applyColorMatrix(img.Image src, List<double> matrix) {
+    if (matrix.length != 20) return src;
+    final out = src.clone();
+    for (final pixel in out) {
+      final r = pixel.r.toDouble();
+      final g = pixel.g.toDouble();
+      final b = pixel.b.toDouble();
+      pixel
+        ..r = (matrix[0] * r + matrix[1] * g + matrix[2] * b + matrix[4])
+            .round()
+            .clamp(0, 255)
+        ..g = (matrix[5] * r + matrix[6] * g + matrix[7] * b + matrix[9])
+            .round()
+            .clamp(0, 255)
+        ..b = (matrix[10] * r + matrix[11] * g + matrix[12] * b + matrix[14])
+            .round()
+            .clamp(0, 255);
+    }
+    return out;
+  }
+
   static img.Image applyFilter(img.Image src, PhotoFilterPreset preset) {
     if (preset == PhotoFilterPreset.original) return src;
     final out = src.clone();
@@ -69,7 +92,8 @@ class FrameCompositor {
     img.Image subject,
     int dx,
     int dy,
-  }) placeOnCanvasLayers({
+  })
+  placeOnCanvasLayers({
     required img.Image src,
     required int w,
     required int h,
@@ -99,10 +123,7 @@ class FrameCompositor {
       final r = (bgArgb >> 16) & 0xFF;
       final g = (bgArgb >> 8) & 0xFF;
       final b = bgArgb & 0xFF;
-      img.fill(
-        background,
-        color: img.ColorRgba8(r, g, b, a == 0 ? 255 : a),
-      );
+      img.fill(background, color: img.ColorRgba8(r, g, b, a == 0 ? 255 : a));
     }
 
     final scale = (w / src.width < h / src.height)
@@ -208,17 +229,39 @@ class FrameCompositor {
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(
-          canvas,
-          Offset(cx - tp.width / 2, cy - tp.height / 2),
+        tp.paint(canvas, Offset(cx - tp.width / 2, cy - tp.height / 2));
+      } else if (o.kind == OverlayKind.sticker &&
+          (o.stickerImagePath?.isNotEmpty ?? false)) {
+        final path = o.stickerImagePath!;
+        final bytes = o.stickerImageIsAsset
+            ? (await rootBundle.load(path)).buffer.asUint8List()
+            : await File(path).readAsBytes();
+        final codec = await ui.instantiateImageCodec(bytes);
+        final sticker = (await codec.getNextFrame()).image;
+        final side = math.min(size.width, size.height) * .28 * o.scale;
+        canvas.save();
+        canvas.translate(cx, cy);
+        canvas.rotate(o.rotation);
+        canvas.drawImageRect(
+          sticker,
+          Rect.fromLTWH(
+            0,
+            0,
+            sticker.width.toDouble(),
+            sticker.height.toDouble(),
+          ),
+          Rect.fromCenter(center: Offset.zero, width: side, height: side),
+          Paint()..filterQuality = FilterQuality.medium,
         );
+        canvas.restore();
+        sticker.dispose();
+        codec.dispose();
       }
     }
 
     final picture = recorder.endRecording();
     final uiImage = await picture.toImage(base.width, base.height);
-    final byteData =
-        await uiImage.toByteData(format: ui.ImageByteFormat.png);
+    final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.png);
     if (byteData == null) return result;
     final overlayImg = img.decodePng(byteData.buffer.asUint8List());
     if (overlayImg != null) {
@@ -297,8 +340,7 @@ class FrameCompositor {
 
     final picture = recorder.endRecording();
     final uiImage = await picture.toImage(w, h);
-    final byteData =
-        await uiImage.toByteData(format: ui.ImageByteFormat.png);
+    final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.png);
     if (byteData == null) return canvas;
     final drawn = img.decodePng(Uint8List.view(byteData.buffer));
     return drawn ?? canvas;

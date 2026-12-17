@@ -253,6 +253,7 @@ class OverlayEffect {
   final String? remoteVideoUrl;
   final String? remoteThumbUrl;
   final String? remoteMatteUrl;
+  final String? alphaMatteAssetPath;
 
   const OverlayEffect({
     required this.id,
@@ -264,6 +265,7 @@ class OverlayEffect {
     this.remoteVideoUrl,
     this.remoteThumbUrl,
     this.remoteMatteUrl,
+    this.alphaMatteAssetPath,
   });
 
   bool get isBundledAsset => !isRemote && assetPath.startsWith('assets/');
@@ -278,25 +280,25 @@ class OverlayEffect {
   /// Soft-glow / Atmosphere effects use screen blending so their feathered
   /// edges never show a dark halo over bright video clips.
   bool get usesGlowScreenBlend => const {
-        'effect_01',
-        'effect_03',
-        'effect_05',
-        'effect_07',
-        'effect_08',
-        'effect_09',
-        'effect_10',
-        'effect_21',
-        'effect_22',
-        'effect_24',
-        'effect_25',
-        'effect_26',
-        'effect_27',
-        'effect_28', // Club Lights
-        'effect_29', // Laser Line Glow
-        'effect_31', // Stage Beams
-        'effect_32', // Cute Hearts
-        'effect_37', // Gold Glimmer
-      }.contains(id);
+    'effect_01',
+    'effect_03',
+    'effect_05',
+    'effect_07',
+    'effect_08',
+    'effect_09',
+    'effect_10',
+    'effect_21',
+    'effect_22',
+    'effect_24',
+    'effect_25',
+    'effect_26',
+    'effect_27',
+    'effect_28', // Club Lights
+    'effect_29', // Laser Line Glow
+    'effect_31', // Stage Beams
+    'effect_32', // Cute Hearts
+    'effect_37', // Gold Glimmer
+  }.contains(id);
 
   OverlayEffect copyWithResolved({
     required String assetPath,
@@ -312,6 +314,7 @@ class OverlayEffect {
       remoteVideoUrl: remoteVideoUrl,
       remoteThumbUrl: remoteThumbUrl,
       remoteMatteUrl: remoteMatteUrl,
+      alphaMatteAssetPath: alphaMatteAssetPath,
     );
   }
 
@@ -794,6 +797,8 @@ class SlideOverlay {
   final int? gradientEndArgb;
   final String? templateId;
   final String? stickerEmoji;
+  final String? stickerImagePath;
+  final bool stickerImageIsAsset;
 
   const SlideOverlay({
     required this.id,
@@ -827,6 +832,8 @@ class SlideOverlay {
     this.gradientEndArgb,
     this.templateId,
     this.stickerEmoji,
+    this.stickerImagePath,
+    this.stickerImageIsAsset = false,
   });
 
   String get displayText {
@@ -874,6 +881,8 @@ class SlideOverlay {
     Object? gradientEndArgb = slideOverlayUnset,
     Object? templateId = slideOverlayUnset,
     String? stickerEmoji,
+    Object? stickerImagePath = slideOverlayUnset,
+    bool? stickerImageIsAsset,
   }) {
     return SlideOverlay(
       id: id,
@@ -919,6 +928,10 @@ class SlideOverlay {
           ? this.templateId
           : templateId as String?,
       stickerEmoji: stickerEmoji ?? this.stickerEmoji,
+      stickerImagePath: identical(stickerImagePath, slideOverlayUnset)
+          ? this.stickerImagePath
+          : stickerImagePath as String?,
+      stickerImageIsAsset: stickerImageIsAsset ?? this.stickerImageIsAsset,
     );
   }
 }

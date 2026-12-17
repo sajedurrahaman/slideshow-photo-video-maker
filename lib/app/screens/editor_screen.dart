@@ -18,12 +18,18 @@ import '../core/constants/app_constants.dart';
 import '../core/responsive/app_responsive.dart';
 import '../core/theme/app_theme.dart';
 import '../models/models.dart';
+import '../models/video_grade.dart';
+import '../models/video_reveal_anim.dart';
 import '../services/effect_overlay_service.dart';
 import '../services/effects_catalog_api.dart';
+import '../services/fx_catalog_api.dart';
 import '../services/draft_service.dart';
 import '../services/slideshow_project.dart';
 import '../widgets/effects_grid.dart';
 import '../widgets/media_thumb.dart';
+import '../widgets/video_filter_sheet.dart';
+import '../widgets/video_sticker_sheet.dart';
+import '../widgets/video_grade_preview.dart';
 import 'crop_screen.dart';
 import '../widgets/editTool_sheet.dart';
 import '../widgets/preparing_preview_overlay.dart';
@@ -44,12 +50,7 @@ enum EditorTool {
 }
 
 /// Hidden from the editor toolbar for this release.
-const _toolsHiddenThisRelease = <EditorTool>{
-  EditorTool.starting,
-  EditorTool.ending,
-  EditorTool.filter,
-  EditorTool.sticker,
-};
+const _toolsHiddenThisRelease = <EditorTool>{};
 
 enum _PhotoTool {
   duration,
@@ -84,6 +85,7 @@ class _EditorScreenState extends State<EditorScreen>
   int? _slideJunctionIndex;
   _PhotoTool? _photoTool;
   _AnimationPhase _animationPhase = _AnimationPhase.inAnimation;
+  String _globalAnimationCategory = 'Trending';
   _CanvasSheetTab _canvasSheetTab = _CanvasSheetTab.background;
   double? _durationSliderValue;
   double? _inDurationDrag;
@@ -122,6 +124,11 @@ class _EditorScreenState extends State<EditorScreen>
   /// Text tools (CapCut-style Template / Font / Color).
   bool _textToolsOpen = false;
   String? _selectedTextOverlayId;
+  String? _selectedStickerOverlayId;
+  VideoGrade? _videoGradeBeforeEdit;
+  List<SlideOverlay> _stickerOverlaysBeforeEdit = const [];
+  bool _filterSheetExpanded = false;
+  bool _stickerSheetExpanded = false;
   final _textController = TextEditingController();
   final _textFocusNode = FocusNode();
   final _stripController = ScrollController();
@@ -162,9 +169,21 @@ class _EditorScreenState extends State<EditorScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _stripController.addListener(_onStripScroll);
-    unawaited(EffectsCatalogApi.refresh().then((_) {
-      if (mounted) setState(() {});
-    }));
+    unawaited(
+      EffectsCatalogApi.refresh().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
+    unawaited(
+      FxCatalogApi.refreshIn().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
+    unawaited(
+      FxCatalogApi.refreshOut().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Let the editor paint first so Next→route is not blocked by decode.
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -502,7 +521,10 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   bool _hasEffectLane(SlideshowProject project) =>
-      project.isEffectOverlayEnabled && project.selectedOverlayEffect != null;
+      (project.isEffectOverlayEnabled &&
+          project.selectedOverlayEffect != null) ||
+      project.startingRevealEffect != null ||
+      project.endingRevealEffect != null;
 
   /// Under-photo rows: music and/or effect timeline lanes.
   double _underPhotosH(SlideshowProject project) {
@@ -667,11 +689,15 @@ class _EditorScreenState extends State<EditorScreen>
                   icon: const Icon(Icons.check, color: AppColors.primary),
                 )
               else if (_tool != EditorTool.slide &&
+                  _tool != EditorTool.starting &&
+                  _tool != EditorTool.ending &&
                   _tool != EditorTool.effects &&
                   _tool != EditorTool.music &&
                   _tool != EditorTool.ratio &&
                   _tool != EditorTool.bg &&
-                  _tool != EditorTool.frame) ...[
+                  _tool != EditorTool.frame &&
+                  _tool != EditorTool.filter &&
+                  _tool != EditorTool.sticker) ...[
                 IconButton(
                   padding: EdgeInsets.zero,
                   onPressed: project.canUndo ? () => project.undo() : null,
@@ -1263,7 +1289,19 @@ class _EditorScreenState extends State<EditorScreen>
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: rs.w(8)),
         children: [
-          for (final t in EditorTool.values)
+          for (final t in const [
+            EditorTool.slide,
+            EditorTool.text,
+            EditorTool.effects,
+            EditorTool.starting,
+            EditorTool.ending,
+            EditorTool.music,
+            EditorTool.frame,
+            EditorTool.ratio,
+            EditorTool.bg,
+            EditorTool.filter,
+            EditorTool.sticker,
+          ])
             if (!_toolsHiddenThisRelease.contains(t))
               EditorToolIcon(
                 assetPath: _toolAsset(t),
@@ -1312,9 +1350,32 @@ class _EditorScreenState extends State<EditorScreen>
                     _openTextTools();
                     return;
                   }
+                  if (t == EditorTool.starting || t == EditorTool.ending) {
+                    context.read<SlideshowProject>().stopPreviewPlayback();
+                  }
+                  final project = context.read<SlideshowProject>();
+                  if (t == EditorTool.filter) {
+                    _videoGradeBeforeEdit = project.videoGrade;
+                    _filterSheetExpanded = false;
+                  } else if (t == EditorTool.sticker) {
+                    _stickerOverlaysBeforeEdit = project.overlays
+                        .where(
+                          (overlay) =>
+                              overlay.stickerImagePath?.isNotEmpty ?? false,
+                        )
+                        .toList();
+                    _stickerSheetExpanded = false;
+                  }
                   setState(() {
                     _tool = t;
                     _textToolsOpen = false;
+                    if (t == EditorTool.starting) {
+                      _animationPhase = _AnimationPhase.inAnimation;
+                      _globalAnimationCategory = 'Trending';
+                    } else if (t == EditorTool.ending) {
+                      _animationPhase = _AnimationPhase.outAnimation;
+                      _globalAnimationCategory = 'Trending';
+                    }
                     if (t == EditorTool.ratio) {
                       _canvasSheetTab = _CanvasSheetTab.ratio;
                     } else if (t == EditorTool.bg) {
@@ -2087,6 +2148,7 @@ class _EditorScreenState extends State<EditorScreen>
     int index,
     SlideshowPhoto photo, {
     bool compact = false,
+    bool globalCategories = false,
   }) {
     final selected = switch (_animationPhase) {
       _AnimationPhase.inAnimation => photo.animationIn,
@@ -2113,7 +2175,7 @@ class _EditorScreenState extends State<EditorScreen>
       PhotoAnimationType.spinLeft,
       PhotoAnimationType.spinUpper,
     ];
-    final options = _animationPhase == _AnimationPhase.inAnimation
+    final phaseOptions = _animationPhase == _AnimationPhase.inAnimation
         ? inOptions
         : const <PhotoAnimationType>[
             PhotoAnimationType.none,
@@ -2135,6 +2197,9 @@ class _EditorScreenState extends State<EditorScreen>
             PhotoAnimationType.flyOutRight,
             PhotoAnimationType.flyOutUp,
           ];
+    final options = globalCategories
+        ? _globalAnimationOptions(_animationPhase, _globalAnimationCategory)
+        : phaseOptions;
     final thumb = compact ? 56.0 : 56.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2142,44 +2207,81 @@ class _EditorScreenState extends State<EditorScreen>
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 8, 0),
           child: Row(
-            children: [
-              for (final phase in _AnimationPhase.values)
-                InkWell(
-                  onTap: () => setState(() {
-                    _animationPhase = phase;
-                    _inDurationDrag = null;
-                    _outDurationDrag = null;
-                  }),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Column(
-                      children: [
-                        Text(
-                          switch (phase) {
-                            _AnimationPhase.inAnimation => 'In',
-                            _AnimationPhase.outAnimation => 'Out',
-                          },
-                          style: TextStyle(
-                            fontSize: compact ? 13 : 15,
-                            color: _animationPhase == phase
-                                ? AppColors.textDark
-                                : AppColors.textMuted,
-                            fontWeight: FontWeight.w500,
+            children: globalCategories
+                ? [
+                    for (final category in const [
+                      'Trending',
+                      'New',
+                      'New Year',
+                    ])
+                      InkWell(
+                        onTap: () => setState(() {
+                          _globalAnimationCategory = category;
+                          _inDurationDrag = null;
+                          _outDurationDrag = null;
+                        }),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Column(
+                            children: [
+                              Text(
+                                category,
+                                style: TextStyle(
+                                  fontSize: compact ? 13 : 15,
+                                  color: _globalAnimationCategory == category
+                                      ? AppColors.textDark
+                                      : AppColors.textMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              Container(
+                                width: 18,
+                                height: 2,
+                                color: _globalAnimationCategory == category
+                                    ? AppColors.primary
+                                    : Colors.transparent,
+                              ),
+                            ],
                           ),
                         ),
-
-                        Container(
-                          width: 18,
-                          height: 2,
-                          color: _animationPhase == phase
-                              ? AppColors.textDark
-                              : Colors.transparent,
+                      ),
+                  ]
+                : [
+                    for (final phase in _AnimationPhase.values)
+                      InkWell(
+                        onTap: () => setState(() {
+                          _animationPhase = phase;
+                          _inDurationDrag = null;
+                          _outDurationDrag = null;
+                        }),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Column(
+                            children: [
+                              Text(
+                                phase == _AnimationPhase.inAnimation
+                                    ? 'In'
+                                    : 'Out',
+                                style: TextStyle(
+                                  fontSize: compact ? 13 : 15,
+                                  color: _animationPhase == phase
+                                      ? AppColors.textDark
+                                      : AppColors.textMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              Container(
+                                width: 18,
+                                height: 2,
+                                color: _animationPhase == phase
+                                    ? AppColors.textDark
+                                    : Colors.transparent,
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+                      ),
+                  ],
           ),
         ),
         const SizedBox(height: 2),
@@ -2202,13 +2304,23 @@ class _EditorScreenState extends State<EditorScreen>
                       animationOut: animation,
                     ),
                   };
-                  // Live GPU demo now; silent bake for full Play after check.
+                  // Starting / Ending target only the outer slideshow edges.
                   project.updatePhoto(index, updated, bakePreview: true);
                   final clearing = animation == PhotoAnimationType.none;
-                  if (!clearing) project.startLiveClip();
+                  if (!clearing && !globalCategories) project.startLiveClip();
+                  if (globalCategories) {
+                    project.seekPreviewSeconds(
+                      _animationPhase == _AnimationPhase.inAnimation
+                          ? 0
+                          : math.max(
+                              0,
+                              project.estimatedDurationSec - photo.durationSec,
+                            ),
+                    );
+                  }
                   setState(() {
                     _liveToken++;
-                    _liveMode = clearing
+                    _liveMode = clearing || globalCategories
                         ? _LiveMode.idle
                         : _animationPhase == _AnimationPhase.inAnimation
                         ? _LiveMode.inPhase
@@ -2262,7 +2374,7 @@ class _EditorScreenState extends State<EditorScreen>
             },
           ),
         ),
-        _animationDurationBar(project, index, photo),
+        if (!globalCategories) _animationDurationBar(project, index, photo),
       ],
     );
   }
@@ -2824,6 +2936,8 @@ class _EditorScreenState extends State<EditorScreen>
             _photoTool == _PhotoTool.animation ||
             _photoTool == _PhotoTool.background);
     final inlineSheetHeight = _sheetHeight - _timelineHeaderHeight;
+    final edgeAnimationToolOpen =
+        _tool == EditorTool.starting || _tool == EditorTool.ending;
     final replacedSheetExtra = photoToolReplacesTimeline
         ? _photoToolbarHeight
         : 0.0;
@@ -2838,8 +2952,8 @@ class _EditorScreenState extends State<EditorScreen>
         backgroundColor: Colors.white,
         // Keep preview fixed; text sheet / keyboard overlay instead of resizing body.
         resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        title: const Text('Editor'),
+        appBar: AppBar(
+          title: const Text('Editor'),
           automaticallyImplyLeading: false,
           leading: _navbarToolActive
               ? null
@@ -2847,7 +2961,7 @@ class _EditorScreenState extends State<EditorScreen>
                   icon: const Icon(Icons.arrow_back),
                   onPressed: _savingDraft ? null : _saveDraftAndLeave,
                 ),
-        actions: [
+          actions: [
             // Photo/Music/Effects: Done check sits in timeline header — not AppBar.
             if (!_textToolsOpen &&
                 project.selectedPhotoIndex == null &&
@@ -2855,8 +2969,12 @@ class _EditorScreenState extends State<EditorScreen>
                 !_effectsToolsOpen &&
                 _tool != EditorTool.slide &&
                 _tool != EditorTool.frame &&
+                _tool != EditorTool.starting &&
+                _tool != EditorTool.ending &&
                 _tool != EditorTool.music &&
                 _tool != EditorTool.effects &&
+                _tool != EditorTool.filter &&
+                _tool != EditorTool.sticker &&
                 !_musicEditOpen)
               Padding(
                 padding: const EdgeInsets.only(right: 12, top: 10, bottom: 9),
@@ -2874,49 +2992,53 @@ class _EditorScreenState extends State<EditorScreen>
         body: Stack(
           children: [
             Column(
-        children: [
-          Expanded(
-            child: Padding(
+              children: [
+                Expanded(
+                  child: Padding(
                     padding: const EdgeInsets.fromLTRB(0, 0, 0, 0),
                     child: Center(
-              child: AspectRatio(
+                      child: AspectRatio(
                         aspectRatio: aspect,
-                child: DecoratedBox(
+                        child: DecoratedBox(
                           decoration: const BoxDecoration(color: Colors.black),
-                  child: ClipRRect(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
+                          child: ClipRRect(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
                                 if (project.selectedPhotoIndex case final sel?
                                     when sel >= 0 &&
                                         sel < project.photos.length)
-                                  _LiveClipPreview(
-                                    key: ValueKey(sel),
-                                    photoIndex: sel,
-                                    photo: project.photos[sel],
-                                    backgroundArgb:
-                                        project.photos[sel].backgroundArgb ??
-                                        project.backgroundArgb,
-                                    backgroundBlurLevel:
-                                        project.photos[sel].backgroundBlurLevel,
-                                    replayToken: _liveToken,
-                                    mode: _liveMode,
-                                    inSecOverride: _inDurationDrag,
-                                    outSecOverride: _outDurationDrag,
-                                    // Capture [sel] — selection can clear before
-                                    // the animation ticker fires onFraction again.
-                                    onFraction: (fraction) => project
-                                        .setLivePreviewClock(sel, fraction),
-                                    onFinished: () {
-                                      project.finishLiveClip();
-                                      if (mounted) {
-                                        setState(
-                                          () => _liveMode = _LiveMode.idle,
-                                        );
-                                      }
-                                    },
-                          )
-                        else
+                                  VideoGradePreview(
+                                    grade: project.videoGrade,
+                                    child: _LiveClipPreview(
+                                      key: ValueKey(sel),
+                                      photoIndex: sel,
+                                      photo: project.photos[sel],
+                                      backgroundArgb:
+                                          project.photos[sel].backgroundArgb ??
+                                          project.backgroundArgb,
+                                      backgroundBlurLevel: project
+                                          .photos[sel]
+                                          .backgroundBlurLevel,
+                                      replayToken: _liveToken,
+                                      mode: _liveMode,
+                                      inSecOverride: _inDurationDrag,
+                                      outSecOverride: _outDurationDrag,
+                                      // Capture [sel] — selection can clear before
+                                      // the animation ticker fires onFraction again.
+                                      onFraction: (fraction) => project
+                                          .setLivePreviewClock(sel, fraction),
+                                      onFinished: () {
+                                        project.finishLiveClip();
+                                        if (mounted) {
+                                          setState(
+                                            () => _liveMode = _LiveMode.idle,
+                                          );
+                                        }
+                                      },
+                                    ),
+                                  )
+                                else
                                   RepaintBoundary(
                                     child:
                                         ValueListenableBuilder<
@@ -2930,22 +3052,25 @@ class _EditorScreenState extends State<EditorScreen>
                                                     project.photos.length) {
                                               final photo =
                                                   project.photos[scrub.index];
-                                              return _LiveClipPreview(
-                                                key: ValueKey(
-                                                  'scrub-${scrub.index}',
+                                              return VideoGradePreview(
+                                                grade: project.videoGrade,
+                                                child: _LiveClipPreview(
+                                                  key: ValueKey(
+                                                    'scrub-${scrub.index}',
+                                                  ),
+                                                  photoIndex: scrub.index,
+                                                  photo: photo,
+                                                  backgroundArgb:
+                                                      photo.backgroundArgb ??
+                                                      project.backgroundArgb,
+                                                  backgroundBlurLevel:
+                                                      photo.backgroundBlurLevel,
+                                                  replayToken: 0,
+                                                  mode: _LiveMode.idle,
+                                                  holdFraction: scrub.fraction,
+                                                  onFraction: (_) {},
+                                                  onFinished: () {},
                                                 ),
-                                                photoIndex: scrub.index,
-                                                photo: photo,
-                                                backgroundArgb:
-                                                    photo.backgroundArgb ??
-                                                    project.backgroundArgb,
-                                                backgroundBlurLevel:
-                                                    photo.backgroundBlurLevel,
-                                                replayToken: 0,
-                                                mode: _LiveMode.idle,
-                                                holdFraction: scrub.fraction,
-                                                onFraction: (_) {},
-                                                onFinished: () {},
                                               );
                                             }
                                             return ValueListenableBuilder<
@@ -2955,28 +3080,37 @@ class _EditorScreenState extends State<EditorScreen>
                                                   .previewFrameListenable,
                                               builder: (context, bytes, _) {
                                                 if (bytes != null) {
-                                                  return Image.memory(
-                                                    bytes,
-                                                    fit: BoxFit.contain,
-                                                    gaplessPlayback: true,
-                                                    filterQuality:
-                                                        FilterQuality.low,
+                                                  return VideoGradePreview(
+                                                    grade: project.videoGrade,
+                                                    child: Image.memory(
+                                                      bytes,
+                                                      fit: BoxFit.contain,
+                                                      gaplessPlayback: true,
+                                                      filterQuality:
+                                                          FilterQuality.low,
+                                                    ),
                                                   );
                                                 }
                                                 if (project.photos.isNotEmpty) {
-                                                  return Image.file(
-                                                    File(
-                                                      project.photos.first.path,
+                                                  return VideoGradePreview(
+                                                    grade: project.videoGrade,
+                                                    child: Image.file(
+                                                      File(
+                                                        project
+                                                            .photos
+                                                            .first
+                                                            .path,
+                                                      ),
+                                                      fit: BoxFit.contain,
+                                                      gaplessPlayback: true,
+                                                      filterQuality:
+                                                          FilterQuality.high,
                                                     ),
-                                                    fit: BoxFit.contain,
-                                                    gaplessPlayback: true,
-                                                    filterQuality:
-                                                        FilterQuality.high,
                                                   );
                                                 }
                                                 return const Center(
-                            child: Text(
-                              'No preview',
+                                                  child: Text(
+                                                    'No preview',
                                                     style: TextStyle(
                                                       color: Colors.white54,
                                                     ),
@@ -2985,51 +3119,53 @@ class _EditorScreenState extends State<EditorScreen>
                                               },
                                             );
                                           },
-                            ),
-                          ),
-                        if (project.selectedFrameAsset != null)
+                                        ),
+                                  ),
+                                if (project.selectedFrameAsset != null)
                                   IgnorePointer(
                                     child: Image.asset(
-                            project.selectedFrameAsset!,
+                                      project.selectedFrameAsset!,
                                       key: ValueKey(project.selectedFrameAsset),
                                       fit: BoxFit.fill,
                                       gaplessPlayback: false,
                                       filterQuality: FilterQuality.medium,
-                                      frameBuilder: (
-                                        context,
-                                        child,
-                                        frame,
-                                        wasSynchronouslyLoaded,
-                                      ) {
-                                        final ready =
-                                            wasSynchronouslyLoaded ||
-                                            frame != null;
-                                        if (ready && _framePreviewLoading) {
-                                          WidgetsBinding.instance
-                                              .addPostFrameCallback((_) {
-                                            if (mounted &&
-                                                _framePreviewLoading) {
-                                              setState(
-                                                () => _framePreviewLoading =
-                                                    false,
-                                              );
+                                      frameBuilder:
+                                          (
+                                            context,
+                                            child,
+                                            frame,
+                                            wasSynchronouslyLoaded,
+                                          ) {
+                                            final ready =
+                                                wasSynchronouslyLoaded ||
+                                                frame != null;
+                                            if (ready && _framePreviewLoading) {
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback((_) {
+                                                    if (mounted &&
+                                                        _framePreviewLoading) {
+                                                      setState(
+                                                        () =>
+                                                            _framePreviewLoading =
+                                                                false,
+                                                      );
+                                                    }
+                                                  });
                                             }
-                                          });
-                                        }
-                                        return child;
-                                      },
+                                            return child;
+                                          },
                                       errorBuilder: (_, _, _) {
                                         if (_framePreviewLoading) {
                                           WidgetsBinding.instance
                                               .addPostFrameCallback((_) {
-                                            if (mounted &&
-                                                _framePreviewLoading) {
-                                              setState(
-                                                () => _framePreviewLoading =
-                                                    false,
-                                              );
-                                            }
-                                          });
+                                                if (mounted &&
+                                                    _framePreviewLoading) {
+                                                  setState(
+                                                    () => _framePreviewLoading =
+                                                        false,
+                                                  );
+                                                }
+                                              });
                                         }
                                         return const SizedBox.shrink();
                                       },
@@ -3046,6 +3182,28 @@ class _EditorScreenState extends State<EditorScreen>
                                     effect: project.selectedOverlayEffect!,
                                     onFramesReady: _onEffectFramesReady,
                                     onFramesFailed: _onEffectFramesFailed,
+                                  ),
+                                if (project.startingRevealEffect != null)
+                                  _LiveEffectOverlayLayer(
+                                    key: ValueKey(
+                                      'starting-${project.startingRevealEffect!.id}',
+                                    ),
+                                    project: project,
+                                    effect: project.startingRevealEffect!,
+                                    edgeStarting: true,
+                                    edgeDurationSec:
+                                        project.startingRevealDurationSec,
+                                  ),
+                                if (project.endingRevealEffect != null)
+                                  _LiveEffectOverlayLayer(
+                                    key: ValueKey(
+                                      'ending-${project.endingRevealEffect!.id}',
+                                    ),
+                                    project: project,
+                                    effect: project.endingRevealEffect!,
+                                    edgeStarting: false,
+                                    edgeDurationSec:
+                                        project.endingRevealDurationSec,
                                   ),
                                 // Live text: tap to select/move; Edit opens sheet.
                                 LiveTextOverlaysLayer(
@@ -3082,43 +3240,50 @@ class _EditorScreenState extends State<EditorScreen>
                                   },
                                   editing: _textToolsOpen,
                                 ),
+                                _SlideshowStickerLayer(
+                                  project: project,
+                                  selectedStickerId: _selectedStickerOverlayId,
+                                  onSelected: (id) => setState(
+                                    () => _selectedStickerOverlayId = id,
+                                  ),
+                                ),
                                 // Loading while transition preview frames are prepared.
                                 if (project.isPreparingPreview ||
                                     _framePreviewLoading ||
                                     _effectPreviewLoading)
                                   const PreparingPreviewOverlay(),
                                 // Export-only progress.
-                        if (project.isProcessing)
-                          Container(
-                            color: Colors.black54,
-                            child: Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CircularProgressIndicator(
+                                if (project.isProcessing)
+                                  Container(
+                                    color: Colors.black54,
+                                    child: Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          CircularProgressIndicator(
                                             color: AppColors.primary,
-                                    value: project.processProgress > 0
-                                        ? project.processProgress
-                                        : null,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
+                                            value: project.processProgress > 0
+                                                ? project.processProgress
+                                                : null,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Text(
                                             'Exporting ${(project.processProgress * 100).toInt()}%',
                                             style: const TextStyle(
                                               color: Colors.white,
                                             ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                ],
-                              ),
+                              ],
                             ),
                           ),
-                      ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
-          ),
                 ),
 
                 // Text sheet overlays — keep idle chrome underneath so preview size/position stays fixed.
@@ -3212,6 +3377,20 @@ class _EditorScreenState extends State<EditorScreen>
                       ],
                     ),
                   ),
+                ] else if (_tool == EditorTool.filter) ...[
+                  _idleToolPanel(
+                    project,
+                    height: _sheetHeight + _photoToolbarHeight,
+                    timelineHeaderHeight: _timelineHeaderHeight,
+                    timelineContent: _buildVideoFilterSheet(project),
+                  ),
+                ] else if (_tool == EditorTool.sticker) ...[
+                  _idleToolPanel(
+                    project,
+                    height: _sheetHeight + _photoToolbarHeight,
+                    timelineHeaderHeight: _timelineHeaderHeight,
+                    timelineContent: _buildVideoStickerSheet(project),
+                  ),
                 ] else if (_musicToolsOpen && _musicEditOpen) ...[
                   // Timeline strip hidden; same body height as idle (_sheetHeight).
                   Container(
@@ -3250,7 +3429,9 @@ class _EditorScreenState extends State<EditorScreen>
                   else
                     SectionSheet(
                       title: _toolLabel(_tool!),
-                      height: _sheetHeight,
+                      height:
+                          _sheetHeight +
+                          (edgeAnimationToolOpen ? _photoToolbarHeight : 0),
                       headerRow: SizedBox(
                         height: _timelineHeaderHeight,
                         child: _idlePreviewRow(project),
@@ -3271,7 +3452,8 @@ class _EditorScreenState extends State<EditorScreen>
                         : _musicEditorToolbar(project)
                   else if (_effectsToolsOpen)
                     _effectsEditorToolbar(project)
-                  else
+                  else if (_tool != EditorTool.starting &&
+                      _tool != EditorTool.ending)
                     _editorToolbar(),
                 ],
                 SizedBox(height: MediaQuery.paddingOf(context).bottom),
@@ -3401,24 +3583,8 @@ class _EditorScreenState extends State<EditorScreen>
         onApplied: () => project.refreshLivePreview(),
       ),
       EditorTool.effects => const SizedBox.shrink(),
-      EditorTool.starting => _TitleCardPanel(
-        label: 'Starting',
-        card: project.startingCard,
-        onChanged: (c) {
-          project.setStartingCard(c);
-          project.refreshLivePreview();
-        },
-        onClear: () => project.setStartingCard(null),
-      ),
-      EditorTool.ending => _TitleCardPanel(
-        label: 'Ending',
-        card: project.endingCard,
-        onChanged: (c) {
-          project.setEndingCard(c);
-          project.refreshLivePreview();
-        },
-        onClear: () => project.setEndingCard(null),
-      ),
+      EditorTool.starting => _globalEdgeAnimationPanel(project, starting: true),
+      EditorTool.ending => _globalEdgeAnimationPanel(project, starting: false),
       EditorTool.music => const SizedBox.shrink(),
       EditorTool.frame => _FramePanel(
         project: project,
@@ -3429,14 +3595,8 @@ class _EditorScreenState extends State<EditorScreen>
           unawaited(project.refreshLivePreview());
         },
       ),
-      EditorTool.filter => _FilterPanel(
-        project: project,
-        onChanged: () => project.refreshLivePreview(),
-      ),
-      EditorTool.sticker => _StickerPanel(
-        project: project,
-        onChanged: () => project.refreshLivePreview(),
-      ),
+      EditorTool.filter => _buildVideoFilterSheet(project),
+      EditorTool.sticker => _buildVideoStickerSheet(project),
       EditorTool.ratio => _RatioPanel(
         project: project,
         onChanged: () => project.refreshLivePreview(),
@@ -3445,6 +3605,333 @@ class _EditorScreenState extends State<EditorScreen>
         project: project,
         onChanged: () => project.refreshLivePreview(),
       ),
+    };
+  }
+
+  Widget _buildVideoFilterSheet(SlideshowProject project) {
+    final photo =
+        project.selectedPhotoIndex != null &&
+            project.selectedPhotoIndex! < project.photos.length
+        ? project.photos[project.selectedPhotoIndex!]
+        : project.photos.firstOrNull;
+    return VideoFilterSheet(
+      grade: project.videoGrade,
+      framePath: photo?.path,
+      expanded: _filterSheetExpanded,
+      onExpand: () =>
+          setState(() => _filterSheetExpanded = !_filterSheetExpanded),
+      onChanged: (grade) {
+        project.setVideoGrade(grade);
+        setState(() {});
+      },
+      onCancel: () {
+        project.setVideoGrade(_videoGradeBeforeEdit ?? const VideoGrade());
+        setState(() {
+          _tool = null;
+          _filterSheetExpanded = false;
+        });
+      },
+      onConfirm: () => setState(() {
+        _videoGradeBeforeEdit = null;
+        _tool = null;
+        _filterSheetExpanded = false;
+      }),
+    );
+  }
+
+  Widget _buildVideoStickerSheet(SlideshowProject project) {
+    return VideoStickerSheet(
+      expanded: _stickerSheetExpanded,
+      onExpand: () =>
+          setState(() => _stickerSheetExpanded = !_stickerSheetExpanded),
+      onCancel: () => _finishVideoStickerSheet(project, apply: false),
+      onConfirm: () => _finishVideoStickerSheet(project, apply: true),
+      onSelected: (image) => unawaited(_addVideoSticker(project, image)),
+      onClear: project.clearStickerImageOverlays,
+    );
+  }
+
+  Future<void> _addVideoSticker(
+    SlideshowProject project,
+    ImageProvider image,
+  ) async {
+    var path = '';
+    var isAsset = false;
+    if (image is AssetImage) {
+      path = image.assetName;
+      isAsset = true;
+    } else if (image is FileImage) {
+      path = image.file.path;
+    } else if (image is MemoryImage) {
+      final dir = await getApplicationSupportDirectory();
+      final stickerDir = Directory(p.join(dir.path, 'slideshow_stickers'));
+      await stickerDir.create(recursive: true);
+      path = p.join(
+        stickerDir.path,
+        'sticker_${DateTime.now().microsecondsSinceEpoch}.png',
+      );
+      await File(path).writeAsBytes(image.bytes, flush: true);
+    }
+    if (!mounted || path.isEmpty) return;
+    project.addOverlay(
+      SlideOverlay(
+        id: 'sticker_${DateTime.now().microsecondsSinceEpoch}',
+        kind: OverlayKind.sticker,
+        stickerImagePath: path,
+        stickerImageIsAsset: isAsset,
+        nx: 0.55 + (project.overlays.length % 4) * 0.06,
+        ny: 0.35 + (project.overlays.length % 3) * 0.1,
+      ),
+    );
+  }
+
+  void _finishVideoStickerSheet(
+    SlideshowProject project, {
+    required bool apply,
+  }) {
+    if (!apply) {
+      project.replaceStickerImageOverlays(_stickerOverlaysBeforeEdit);
+    }
+    _stickerOverlaysBeforeEdit = const [];
+    setState(() {
+      _tool = null;
+      _stickerSheetExpanded = false;
+      _selectedStickerOverlayId = null;
+    });
+  }
+
+  Widget _globalEdgeAnimationPanel(
+    SlideshowProject project, {
+    required bool starting,
+  }) {
+    if (project.photos.isEmpty) {
+      return const Center(child: Text('Add photos to use animations'));
+    }
+    if (_globalAnimationCategory == 'Trending') {
+      return _videoRevealPanel(project, starting: starting);
+    }
+    final index = starting ? 0 : project.photos.length - 1;
+    return _photoAnimationPanel(
+      project,
+      index,
+      project.photos[index],
+      compact: true,
+      globalCategories: true,
+    );
+  }
+
+  Widget _videoRevealPanel(SlideshowProject project, {required bool starting}) {
+    final options = starting ? FxCatalogApi.inCatalog : FxCatalogApi.outCatalog;
+    final selectedId =
+        (starting ? project.startingRevealEffect : project.endingRevealEffect)
+            ?.id;
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 6,
+        mainAxisExtent: 94,
+      ),
+      itemCount: options.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return InkWell(
+            onTap: () {
+              project.setEdgeRevealEffect(null, starting: starting);
+              project.seekPreviewSeconds(
+                starting
+                    ? 0
+                    : math
+                          .max(
+                            0,
+                            project.estimatedDurationSec -
+                                project.endingRevealDurationSec,
+                          )
+                          .toDouble(),
+              );
+              setState(() {});
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: PrimarySelectedBorder(
+                    selected: selectedId == null,
+                    borderRadius: 4,
+                    width: 2,
+                    child: const ColoredBox(
+                      color: Color(0xFFF2F2F2),
+                      child: Center(
+                        child: Icon(Icons.block, color: Color(0xFF9E9E9E)),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'None',
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          );
+        }
+        final anim = options[index - 1];
+        return InkWell(
+          onTap: () =>
+              unawaited(_applyEdgeReveal(project, anim, starting: starting)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: PrimarySelectedBorder(
+                  selected: selectedId == anim.id,
+                  borderRadius: 4,
+                  width: 2,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      MediaThumb(
+                        path: anim.thumbPath.isNotEmpty
+                            ? anim.thumbPath
+                            : (anim.remoteThumbUrl ?? ''),
+                      ),
+                      if (anim.isRemote)
+                        const Align(
+                          alignment: Alignment.bottomRight,
+                          child: Icon(
+                            Icons.cloud_download_outlined,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                anim.name,
+                maxLines: 1,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _applyEdgeReveal(
+    SlideshowProject project,
+    VideoRevealAnim anim, {
+    required bool starting,
+  }) async {
+    try {
+      final resolved = anim.isRemote
+          ? await FxCatalogApi.ensureLocalFiles(anim)
+          : anim;
+      if (!mounted) return;
+      final effect = OverlayEffect(
+        id: resolved.id,
+        name: resolved.name,
+        assetPath: resolved.assetPath,
+        thumbPath: resolved.thumbPath,
+        alphaMatteAssetPath: resolved.alphaMatteAssetPath,
+        isRemote: resolved.isRemote,
+        remoteVideoUrl: resolved.remoteColorUrl,
+        remoteThumbUrl: resolved.remoteThumbUrl,
+        remoteMatteUrl: resolved.remoteAlphaUrl,
+      );
+      final endSec = project.estimatedDurationSec;
+      final startSec = starting
+          ? 0.0
+          : math.max(0.0, endSec - resolved.durationSec).toDouble();
+      project.setEdgeRevealEffect(
+        effect,
+        starting: starting,
+        durationSec: resolved.durationSec,
+      );
+      project.seekPreviewSeconds(startSec);
+      setState(() {});
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load ${anim.name}: $e')),
+      );
+    }
+  }
+
+  List<PhotoAnimationType> _globalAnimationOptions(
+    _AnimationPhase phase,
+    String category,
+  ) {
+    if (phase == _AnimationPhase.inAnimation) {
+      return switch (category) {
+        'New' => const [
+          PhotoAnimationType.none,
+          PhotoAnimationType.shake2,
+          PhotoAnimationType.slideDown,
+          PhotoAnimationType.slideLeft,
+          PhotoAnimationType.dynamicZoom,
+          PhotoAnimationType.wiper,
+          PhotoAnimationType.pendulum,
+          PhotoAnimationType.upAndDown,
+          PhotoAnimationType.leftAndRight,
+        ],
+        'New Year' => const [
+          PhotoAnimationType.none,
+          PhotoAnimationType.spinRight,
+          PhotoAnimationType.spinLeft,
+          PhotoAnimationType.spinUpper,
+          PhotoAnimationType.zoomIn,
+          PhotoAnimationType.shake,
+        ],
+        _ => const [
+          PhotoAnimationType.none,
+          PhotoAnimationType.fade,
+          PhotoAnimationType.slightZoom,
+          PhotoAnimationType.zoomIn,
+          PhotoAnimationType.shake,
+          PhotoAnimationType.mirror,
+          PhotoAnimationType.slideUp,
+          PhotoAnimationType.slideRight,
+        ],
+      };
+    }
+    return switch (category) {
+      'New' => const [
+        PhotoAnimationType.none,
+        PhotoAnimationType.dynamicZoomOut,
+        PhotoAnimationType.flipLeft,
+        PhotoAnimationType.flipLower,
+        PhotoAnimationType.flipRight,
+        PhotoAnimationType.slideOutTop,
+        PhotoAnimationType.slideOutBottom,
+      ],
+      'New Year' => const [
+        PhotoAnimationType.none,
+        PhotoAnimationType.rotateFade,
+        PhotoAnimationType.flyOutLeft,
+        PhotoAnimationType.flyOutRight,
+        PhotoAnimationType.flyOutUp,
+        PhotoAnimationType.fade,
+      ],
+      _ => const [
+        PhotoAnimationType.none,
+        PhotoAnimationType.fade,
+        PhotoAnimationType.zoomOut,
+        PhotoAnimationType.mirrorOutside,
+        PhotoAnimationType.bottomOut,
+        PhotoAnimationType.leftOut,
+        PhotoAnimationType.rightOut,
+        PhotoAnimationType.topOut,
+      ],
     };
   }
 }
@@ -3796,7 +4283,7 @@ class _MusicEditSheetState extends State<_MusicEditSheet> {
                   icon: const Icon(Icons.close, size: 20),
                 ),
                 Expanded(child: SheetTitle(music.title)),
-          Padding(
+                Padding(
                   padding: const EdgeInsets.only(right: 16, top: 4, bottom: 4),
                   child: TealPillButton(label: 'Save', onPressed: _commit),
                 ),
@@ -4171,8 +4658,8 @@ class _SelectedPhotoClipState extends State<_SelectedPhotoClip> {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: _shellPadV),
-            child: Row(
-              children: [
+          child: Row(
+            children: [
               _handle(isStart: true),
               SizedBox(
                 width: clipW,
@@ -4613,28 +5100,32 @@ class _EffectCollapsedLineState extends State<_EffectCollapsedLine> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.project.isEffectOverlayEnabled ||
-        widget.project.selectedOverlayEffect == null) {
+    final project = widget.project;
+    final videoDur = project.estimatedDurationSec;
+    final ranges = <(double, double)>[];
+    if (project.isEffectOverlayEnabled &&
+        project.selectedOverlayEffect != null) {
+      ranges.add((
+        project.overlayTimelineStartSec,
+        project.overlayTimelineEndSec ?? videoDur,
+      ));
+    }
+    if (project.startingRevealEffect != null) {
+      ranges.add((0, math.min(videoDur, project.startingRevealDurationSec)));
+    }
+    if (project.endingRevealEffect != null) {
+      ranges.add((
+        math.max(0.0, videoDur - project.endingRevealDurationSec),
+        videoDur,
+      ));
+    }
+    if (ranges.isEmpty) {
       return const SizedBox.shrink();
     }
     final offset = widget.stripController.hasClients
         ? widget.stripController.offset
         : 0.0;
-    final videoDur = widget.project.estimatedDurationSec;
-    final startSec = widget.project.overlayTimelineStartSec.clamp(
-      0.0,
-      videoDur,
-    );
-    final endSec = (widget.project.overlayTimelineEndSec ?? videoDur).clamp(
-      startSec + 0.05,
-      videoDur,
-    );
     final trackLeft = widget.leftPad - offset;
-    final barLeft = trackLeft + startSec * widget.pixelsPerSecond;
-    final barWidth = math.max(
-      (endSec - startSec) * widget.pixelsPerSecond,
-      2.0,
-    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -4646,18 +5137,27 @@ class _EffectCollapsedLineState extends State<_EffectCollapsedLine> {
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned(
-              left: barLeft,
-              width: barWidth,
-              top: lineTop,
-              height: lineH,
-              child: const DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Color(0xFFC5B0F5),
-                  borderRadius: BorderRadius.all(Radius.circular(1)),
+            for (final (rawStart, rawEnd) in ranges)
+              if (rawEnd > rawStart)
+                Positioned(
+                  left:
+                      trackLeft +
+                      rawStart.clamp(0.0, videoDur) * widget.pixelsPerSecond,
+                  width: math.max(
+                    (rawEnd.clamp(0.0, videoDur) -
+                            rawStart.clamp(0.0, videoDur)) *
+                        widget.pixelsPerSecond,
+                    2.0,
+                  ),
+                  top: lineTop,
+                  height: lineH,
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Color(0xFFC5B0F5),
+                      borderRadius: BorderRadius.all(Radius.circular(1)),
+                    ),
+                  ),
                 ),
-              ),
-            ),
           ],
         );
       },
@@ -4968,12 +5468,16 @@ class _LiveEffectOverlayLayer extends StatefulWidget {
     super.key,
     required this.project,
     required this.effect,
+    this.edgeStarting,
+    this.edgeDurationSec,
     this.onFramesReady,
     this.onFramesFailed,
   });
 
   final SlideshowProject project;
   final OverlayEffect effect;
+  final bool? edgeStarting;
+  final double? edgeDurationSec;
   final ValueChanged<String>? onFramesReady;
   final ValueChanged<String>? onFramesFailed;
 
@@ -5080,7 +5584,9 @@ class _LiveEffectOverlayLayerState extends State<_LiveEffectOverlayLayer> {
       // while the effects Expanded sheet is still mounting).
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || gen != _loadGen) return;
-        widget.project.setOverlaySourceDuration(sourceDur);
+        if (widget.edgeStarting == null) {
+          widget.project.setOverlaySourceDuration(sourceDur);
+        }
         widget.onFramesReady?.call(effect.id);
       });
     } catch (_) {
@@ -5093,8 +5599,21 @@ class _LiveEffectOverlayLayerState extends State<_LiveEffectOverlayLayer> {
 
   void _syncToClock() {
     if (!_ready || _frames.isEmpty || !mounted) return;
-    final visible = widget.project.isLiveEffectVisible;
-    final local = widget.project.liveEffectLocalSec();
+    final edgeStarting = widget.edgeStarting;
+    final bool visible;
+    final double local;
+    if (edgeStarting != null) {
+      final total = widget.project.estimatedDurationSec;
+      final duration = widget.edgeDurationSec ?? 0;
+      final start = edgeStarting ? 0.0 : math.max(0.0, total - duration);
+      final end = edgeStarting ? math.min(total, duration) : total;
+      final time = widget.project.previewPositionSec;
+      visible = time >= start && time < end;
+      local = (time - start).clamp(0.0, duration);
+    } else {
+      visible = widget.project.isLiveEffectVisible;
+      local = widget.project.liveEffectLocalSec();
+    }
     final idx =
         (local * EffectOverlayService.previewFps).floor() % _frames.length;
     if (visible != _visible || idx != _frameIndex) {
@@ -5120,6 +5639,101 @@ class _LiveEffectOverlayLayerState extends State<_LiveEffectOverlayLayer> {
         ),
         child: const SizedBox.expand(),
       ),
+    );
+  }
+}
+
+class _SlideshowStickerLayer extends StatelessWidget {
+  const _SlideshowStickerLayer({
+    required this.project,
+    required this.selectedStickerId,
+    required this.onSelected,
+  });
+
+  final SlideshowProject project;
+  final String? selectedStickerId;
+  final ValueChanged<String?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: project,
+      builder: (context, _) {
+        final stickers = project.overlays
+            .where(
+              (overlay) =>
+                  overlay.kind == OverlayKind.sticker &&
+                  (overlay.stickerImagePath?.isNotEmpty ?? false),
+            )
+            .toList();
+        if (stickers.isEmpty) return const SizedBox.shrink();
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final h = constraints.maxHeight;
+            final base = math.min(w, h) * .28;
+            return Stack(
+              children: [
+                for (final sticker in stickers)
+                  Positioned(
+                    left: sticker.nx * w - base * sticker.scale / 2,
+                    top: sticker.ny * h - base * sticker.scale / 2,
+                    width: base * sticker.scale,
+                    height: base * sticker.scale,
+                    child: Transform.rotate(
+                      angle: sticker.rotation,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onSelected(sticker.id),
+                        onPanStart: (_) => onSelected(sticker.id),
+                        onPanUpdate: (details) {
+                          final latest = project.overlays
+                              .where((overlay) => overlay.id == sticker.id)
+                              .firstOrNull;
+                          if (latest == null) return;
+                          project.updateOverlay(
+                            latest.copyWith(
+                              nx: (latest.nx + details.delta.dx / w).clamp(
+                                0.03,
+                                0.97,
+                              ),
+                              ny: (latest.ny + details.delta.dy / h).clamp(
+                                0.03,
+                                0.97,
+                              ),
+                            ),
+                          );
+                        },
+                        child: DecoratedBox(
+                          decoration: selectedStickerId == sticker.id
+                              ? BoxDecoration(
+                                  border: Border.all(
+                                    color: AppColors.primary,
+                                    width: 1.5,
+                                  ),
+                                  borderRadius: BorderRadius.circular(5),
+                                )
+                              : const BoxDecoration(),
+                          child: sticker.stickerImageIsAsset
+                              ? Image.asset(
+                                  sticker.stickerImagePath!,
+                                  fit: BoxFit.contain,
+                                  filterQuality: FilterQuality.medium,
+                                )
+                              : Image.file(
+                                  File(sticker.stickerImagePath!),
+                                  fit: BoxFit.contain,
+                                  filterQuality: FilterQuality.medium,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -5434,7 +6048,7 @@ class _MusicSourceButton extends StatelessWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Image.asset(image, color: fg, width: 24),
@@ -5584,10 +6198,7 @@ class _SlideTransitions extends StatelessWidget {
                 );
               return;
             }
-            project.selectSlideTransition(
-              option,
-              onlyJunction: junctionIndex,
-            );
+            project.selectSlideTransition(option, onlyJunction: junctionIndex);
             onChanged();
           },
           child: AnimatedContainer(
@@ -5634,9 +6245,11 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
       if (!mounted) return;
       widget.project.stopPreviewPlayback();
     });
-    unawaited(EffectsCatalogApi.refresh().then((_) {
-      if (mounted) setState(() {});
-    }));
+    unawaited(
+      EffectsCatalogApi.refresh().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
   }
 
   Future<void> _pick(OverlayEffect effect) async {
@@ -5660,8 +6273,9 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
       setState(() => _downloadingId = effect.id);
       try {
         resolved = await EffectsCatalogApi.ensureLocalFiles(effect);
-        final i =
-            EffectsCatalogApi.remote.indexWhere((e) => e.id == resolved.id);
+        final i = EffectsCatalogApi.remote.indexWhere(
+          (e) => e.id == resolved.id,
+        );
         if (i >= 0) EffectsCatalogApi.remote[i] = resolved;
       } catch (e) {
         if (!mounted) return;
@@ -5718,7 +6332,8 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
                 thumbPath: effect.thumbPath.isNotEmpty
                     ? effect.thumbPath
                     : (effect.remoteThumbUrl ?? ''),
-                playing: selected?.id == effect.id &&
+                playing:
+                    selected?.id == effect.id &&
                     _previewId == effect.id &&
                     _downloadingId != effect.id,
                 isRemote: effect.isRemote,
@@ -5977,132 +6592,6 @@ class _FramePanel extends StatelessWidget {
   }
 }
 
-class _FilterPanel extends StatelessWidget {
-  const _FilterPanel({required this.project, required this.onChanged});
-  final SlideshowProject project;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      itemCount: PhotoFilterPreset.values.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 10),
-      itemBuilder: (context, i) {
-        final f = PhotoFilterPreset.values[i];
-        final selected = project.globalFilter == f;
-        return GestureDetector(
-          onTap: () {
-            project.setGlobalFilter(f);
-            onChanged();
-          },
-          child: Column(
-            children: [
-              SizedBox(
-                width: 64,
-                height: 64,
-                child: PrimarySelectedBorder(
-          selected: selected,
-                  borderRadius: 10,
-                  width: 2,
-                  backgroundColor: AppColors.surfaceAlt,
-                  child: Center(
-                    child: selected
-                        ? const PrimaryGradientMask(
-                            child: Icon(Icons.filter, color: Colors.white),
-                          )
-                        : const Icon(Icons.filter, color: AppColors.iconNormal),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              selected
-                  ? PrimaryGradientMask(
-                      child: Text(
-                        f.label,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    )
-                  : Text(
-                      f.label,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textDark,
-                      ),
-                    ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _StickerPanel extends StatelessWidget {
-  const _StickerPanel({required this.project, required this.onChanged});
-  final SlideshowProject project;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      itemCount: StickerItem.all.length + 1,
-      separatorBuilder: (_, _) => const SizedBox(width: 8),
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return GestureDetector(
-            onTap: () {
-              project.clearOverlays();
-              onChanged();
-            },
-            child: Container(
-              width: 64,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Text('Clear', style: TextStyle(fontSize: 12)),
-            ),
-          );
-        }
-        final s = StickerItem.all[i - 1];
-        return GestureDetector(
-          onTap: () {
-            project.addOverlay(
-              SlideOverlay(
-                id: 'sticker_${DateTime.now().millisecondsSinceEpoch}',
-                kind: OverlayKind.sticker,
-                stickerEmoji: s.emoji,
-                ny: 0.35 + (project.overlays.length % 3) * 0.12,
-                nx: 0.3 + (project.overlays.length % 4) * 0.12,
-              ),
-            );
-            onChanged();
-          },
-          child: Container(
-            width: 64,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              color: AppColors.surfaceAlt,
-            ),
-            child: Text(s.emoji, style: const TextStyle(fontSize: 28)),
-          ),
-        );
-      },
-    );
-  }
-}
-
 class _RatioPanel extends StatelessWidget {
   const _RatioPanel({required this.project, required this.onChanged});
   final SlideshowProject project;
@@ -6210,7 +6699,7 @@ class _TextPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-        return Padding(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Column(
         children: [
@@ -6235,7 +6724,7 @@ class _TextPanel extends StatelessWidget {
             children: [
               for (final c in _colors)
                 Padding(
-          padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: 8),
                   child: GestureDetector(
                     onTap: () {
                       if (controller.text.trim().isEmpty) return;
@@ -6689,9 +7178,9 @@ class _LiveClipPreviewState extends State<_LiveClipPreview>
                   );
                 }
                 return ClipRect(
-          child: Stack(
+                  child: Stack(
                     fit: StackFit.expand,
-            children: [
+                    children: [
                       ImageFiltered(
                         imageFilter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
                         child: _photoImage(),
@@ -7157,7 +7646,7 @@ class _InOutDurationBarState extends State<_InOutDurationBar> {
             child: Stack(
               alignment: Alignment.centerLeft,
               children: [
-              Positioned(
+                Positioned(
                   left: _handle / 2,
                   right: _handle / 2,
                   child: SizedBox(
@@ -7217,9 +7706,9 @@ class _InOutDurationBarState extends State<_InOutDurationBar> {
                     child: const _DurationArrow(
                       icon: Icons.chevron_left,
                       active: false,
-                ),
-              ),
-            ],
+                    ),
+                  ),
+              ],
             ),
           ),
         );
