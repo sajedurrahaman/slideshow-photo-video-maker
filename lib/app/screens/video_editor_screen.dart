@@ -4711,7 +4711,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               ? (sel < _clipOutRevealIds.length ? _clipOutRevealIds[sel] : null)
               : (sel < _clipRevealIds.length ? _clipRevealIds[sel] : null));
     final options = isOut ? FxCatalogApi.outCatalog : FxCatalogApi.inCatalog;
-
     // Fills green area (filmstrip + clip tools). Playback bar stays fixed above.
     final sheetH = (_timelinePanelH - _timelineHeaderH) + rs.h(72);
     return SectionSheet(

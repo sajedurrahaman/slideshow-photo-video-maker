@@ -32,8 +32,7 @@ class VideoRevealAnim {
   final String? remoteAlphaUrl;
   final String? remoteThumbUrl;
 
-  bool get isBundledAsset =>
-      !isRemote && assetPath.startsWith('assets/');
+  bool get isBundledAsset => !isRemote && assetPath.startsWith('assets/');
 
   VideoRevealAnim copyWithResolved({
     required String assetPath,
@@ -103,13 +102,6 @@ class VideoRevealAnim {
   static const diamondOutId = 'canvas_diamond_out';
   static const localOutCatalog = <VideoRevealAnim>[
     VideoRevealAnim(
-      id: diamondOutId,
-      name: 'Diamond',
-      assetPath: '',
-      thumbPath: '',
-      durationSec: 1.5,
-    ),
-    VideoRevealAnim(
       id: 'fx_out_01',
       name: 'Glitch Static',
       assetPath: 'assets/animations/fx_out_01_glitch_static.mp4',
@@ -151,6 +143,4 @@ class VideoRevealAnim {
       durationSec: 2.2,
     ),
   ];
-
 }
-
