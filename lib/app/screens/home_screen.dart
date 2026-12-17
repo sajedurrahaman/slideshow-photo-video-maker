@@ -63,6 +63,18 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openDraft(DraftMeta draft) async {
+    if (draft.isVideo) {
+      try {
+        final state = await DraftService.loadVideoDraft(draft.id);
+        if (!mounted) return;
+        context.push('/video-editor', extra: state);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not open draft: $e')));
+      }
+      return;
+    }
     final project = context.read<SlideshowProject>();
     try {
       await DraftService.loadDraft(draft.id, project);
@@ -627,7 +639,7 @@ class _DraftTile extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${draft.photoCount} photos · ${_fmtDuration(draft.durationSec)}',
+                    '${draft.photoCount} ${draft.isVideo ? 'videos' : 'photos'} · ${_fmtDuration(draft.durationSec)}',
                     style: const TextStyle(
                       fontSize: 11,
                       color: Color(0xFF9E9E9E),

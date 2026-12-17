@@ -51,6 +51,18 @@ class _DraftsScreenState extends State<DraftsScreen> {
   }
 
   Future<void> _open(DraftMeta draft) async {
+    if (draft.isVideo) {
+      try {
+        final state = await DraftService.loadVideoDraft(draft.id);
+        if (!mounted) return;
+        context.push('/video-editor', extra: state);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not open draft: $e')));
+      }
+      return;
+    }
     final project = context.read<SlideshowProject>();
     try {
       await DraftService.loadDraft(draft.id, project);
@@ -58,9 +70,8 @@ class _DraftsScreenState extends State<DraftsScreen> {
       context.push('/editor');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open draft: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not open draft: $e')));
     }
   }
 
@@ -105,113 +116,109 @@ class _DraftsScreenState extends State<DraftsScreen> {
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _drafts.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.photo_library_outlined,
-                          size: rs.r(56),
-                          color: AppColors.textMuted,
-                        ),
-                        SizedBox(height: rs.h(12)),
-                        Text(
-                          'No drafts yet',
-                          style: TextStyle(
-                            fontSize: rs.sp(18),
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textDark,
-                          ),
-                        ),
-                        SizedBox(height: rs.h(4)),
-                        Text(
-                          'Saved editor projects will appear here',
-                          style: TextStyle(
-                            fontSize: rs.sp(13),
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.photo_library_outlined,
+                      size: rs.r(56),
+                      color: AppColors.textMuted,
                     ),
-                  )
-                : RefreshIndicator(
-                    onRefresh: () => _load(showLoading: false),
-                    child: ListView.separated(
-                      itemCount: _drafts.length,
-                      separatorBuilder: (_, _) =>
-                          const Divider(height: 1, color: Color(0xFFEEEEEE)),
-                      itemBuilder: (context, index) {
-                        final draft = _drafts[index];
-                        final stamp = DateFormat(
-                          'yyyy-MM-dd HH:mm',
-                        ).format(draft.updatedAt);
-                        final thumb = draft.thumbPath;
-                        return ListTile(
-                          contentPadding: EdgeInsets.fromLTRB(
-                            rs.w(16),
-                            rs.h(8),
-                            rs.w(8),
-                            rs.h(8),
-                          ),
-                          onTap: () => _open(draft),
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(rs.r(8)),
-                            child: Container(
-                              width: thumbSize,
-                              height: thumbSize,
-                              color: const Color(0xFF263238),
-                              child: thumb != null && File(thumb).existsSync()
-                                  ? Image.file(
-                                      File(thumb),
-                                      fit: BoxFit.cover,
-                                      width: thumbSize,
-                                      height: thumbSize,
-                                    )
-                                  : const Icon(
-                                      Icons.photo_library_outlined,
-                                      color: Colors.white70,
-                                    ),
-                            ),
-                          ),
-                          title: Text(
-                            draft.displayTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: rs.sp(14),
-                              color: const Color(0xFF1A237E),
-                            ),
-                          ),
-                          subtitle: Text(
-                            'Last update $stamp\n'
-                            '${draft.photoCount} photos · ${_fmtDuration(draft.durationSec)}',
-                            style: TextStyle(
-                              fontSize: rs.sp(11),
-                              color: const Color(0xFF9E9E9E),
-                              height: 1.35,
-                            ),
-                          ),
-                          isThreeLine: true,
-                          trailing: PopupMenuButton<String>(
-                            icon: const Icon(
-                              Icons.more_horiz,
-                              color: Color(0xFF757575),
-                            ),
-                            onSelected: (v) {
-                              if (v == 'delete') _delete(draft);
-                            },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
-                                value: 'delete',
-                                child: Text('Delete'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                    SizedBox(height: rs.h(12)),
+                    Text(
+                      'No drafts yet',
+                      style: TextStyle(
+                        fontSize: rs.sp(18),
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                      ),
                     ),
-                  ),
+                    SizedBox(height: rs.h(4)),
+                    Text(
+                      'Saved editor projects will appear here',
+                      style: TextStyle(
+                        fontSize: rs.sp(13),
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : RefreshIndicator(
+                onRefresh: () => _load(showLoading: false),
+                child: ListView.separated(
+                  itemCount: _drafts.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, color: Color(0xFFEEEEEE)),
+                  itemBuilder: (context, index) {
+                    final draft = _drafts[index];
+                    final stamp = DateFormat('yyyy-MM-dd HH:mm')
+                        .format(draft.updatedAt);
+                    final thumb = draft.thumbPath;
+                    return ListTile(
+                      contentPadding: EdgeInsets.fromLTRB(
+                        rs.w(16),
+                        rs.h(8),
+                        rs.w(8),
+                        rs.h(8),
+                      ),
+                      onTap: () => _open(draft),
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(rs.r(8)),
+                        child: Container(
+                          width: thumbSize,
+                          height: thumbSize,
+                          color: const Color(0xFF263238),
+                          child: thumb != null && File(thumb).existsSync()
+                              ? Image.file(
+                                  File(thumb),
+                                  fit: BoxFit.cover,
+                                  width: thumbSize,
+                                  height: thumbSize,
+                                )
+                              : const Icon(
+                                  Icons.photo_library_outlined,
+                                  color: Colors.white70,
+                                ),
+                        ),
+                      ),
+                      title: Text(
+                        draft.displayTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: rs.sp(14),
+                          color: const Color(0xFF1A237E),
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Last update $stamp\n'
+                        '${draft.photoCount} ${draft.isVideo ? 'videos' : 'photos'} · ${_fmtDuration(draft.durationSec)}',
+                        style: TextStyle(
+                          fontSize: rs.sp(11),
+                          color: const Color(0xFF9E9E9E),
+                          height: 1.35,
+                        ),
+                      ),
+                      isThreeLine: true,
+                      trailing: PopupMenuButton<String>(
+                        icon: const Icon(
+                          Icons.more_horiz,
+                          color: Color(0xFF757575),
+                        ),
+                        onSelected: (v) {
+                          if (v == 'delete') _delete(draft);
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'delete', child: Text('Delete')),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
       ),
     );
   }

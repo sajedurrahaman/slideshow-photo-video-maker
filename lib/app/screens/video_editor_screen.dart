@@ -23,6 +23,7 @@ import '../models/models.dart';
 import '../models/video_grade.dart';
 import '../models/video_reveal_anim.dart';
 import '../services/effect_overlay_service.dart';
+import '../services/draft_service.dart';
 import '../services/effects_catalog_api.dart';
 import '../services/video_export_service.dart';
 import '../services/transition_catalog_api.dart';
@@ -81,9 +82,14 @@ class _PlacedVideoSticker {
 
 /// CapCut-style video editor chrome with ClipCraft (slideshow) colors.
 class VideoEditorScreen extends StatefulWidget {
-  const VideoEditorScreen({super.key, required this.videoPaths});
+  const VideoEditorScreen({
+    super.key,
+    required this.videoPaths,
+    this.initialDraft,
+  });
 
   final List<String> videoPaths;
+  final Map<String, dynamic>? initialDraft;
 
   @override
   State<VideoEditorScreen> createState() => _VideoEditorScreenState();
@@ -439,6 +445,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _tool == VideoEditorTool.music ||
       _tool == VideoEditorTool.effects;
   bool _loadingClip = false;
+  bool _savingVideoDraft = false;
 
   final _stripController = ScrollController();
   bool _syncingStrip = false;
@@ -502,6 +509,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   void initState() {
     super.initState();
     _clips = List<String>.from(widget.videoPaths);
+    _videoDraftId = widget.initialDraft?['id'] as String?;
     _ensureTrimSlots();
     _textFieldController = TextEditingController();
     _textFocusNode = FocusNode();
@@ -519,13 +527,20 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     unawaited(_refreshRemoteCatalogs());
   }
 
+  String? _videoDraftId;
+
   Future<void> _refreshRemoteCatalogs() async {
     await Future.wait([
       FxCatalogApi.refresh(),
       EffectsCatalogApi.refresh(),
       TransitionCatalogApi.refresh(),
     ]);
-    if (mounted) setState(() {});
+    if (mounted) {
+      if (widget.initialDraft != null) {
+        _restoreVideoDraft(widget.initialDraft!);
+      }
+      setState(() {});
+    }
   }
 
   Future<void> _bootstrapClips() async {
@@ -535,7 +550,353 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       await _probeDurationOnly(_clips[i]);
       if (!mounted) return;
     }
+    if (widget.initialDraft != null) {
+      _restoreVideoDraft(widget.initialDraft!);
+      await _loadClip(
+        0,
+        seekTo: Duration(milliseconds: (_trimIn(0) * 1000).round()),
+      );
+    }
     if (mounted) setState(() {});
+  }
+
+  void _restoreVideoDraft(Map<String, dynamic> draft) {
+    final clips = draft['clips'];
+    if (clips is List) {
+      for (var i = 0; i < _clips.length && i < clips.length; i++) {
+        final item = clips[i];
+        if (item is! Map) continue;
+        double? number(String key) => (item[key] as num?)?.toDouble();
+        _clipTrimIn[i] = number('trimIn');
+        _clipTrimOut[i] = number('trimOut');
+        _clipVolumes[i] = number('volume') ?? 1;
+        _clipSpeeds[i] = number('speed') ?? 1;
+        _clipChangePitch[i] = item['changePitch'] == true;
+        _clipRevealIds[i] = item['revealId'] as String?;
+        _clipRevealDurSec[i] = number('revealDuration');
+        _clipOutRevealIds[i] = item['outRevealId'] as String?;
+        _clipOutRevealDurSec[i] = number('outRevealDuration');
+        final crop = item['crop'];
+        if (crop is Map) {
+          _clipCrops[i] = VideoClipCrop(
+            left: (crop['left'] as num?)?.toDouble() ?? 0,
+            top: (crop['top'] as num?)?.toDouble() ?? 0,
+            width: (crop['width'] as num?)?.toDouble() ?? 1,
+            height: (crop['height'] as num?)?.toDouble() ?? 1,
+            degrees: (crop['degrees'] as num?)?.toDouble() ?? 0,
+            aspectRatio: (crop['aspectRatio'] as num?)?.toDouble(),
+            presetId: crop['presetId'] as String? ?? 'custom',
+          );
+        }
+        final canvas = item['canvas'];
+        if (canvas is Map) {
+          _canvases[i]
+            ..color = Color((canvas['color'] as num?)?.toInt() ?? 0xFF000000)
+            ..opacity = (canvas['opacity'] as num?)?.toDouble() ?? 1
+            ..scale = (canvas['scale'] as num?)?.toDouble() ?? 1
+            ..blurLevel = (canvas['blurLevel'] as num?)?.toInt()
+            ..imagePath = canvas['imagePath'] as String?;
+        }
+      }
+    }
+    final aspect = draft['aspectPreset'] as String?;
+    _aspectPreset = AspectPreset.values
+        .where((v) => v.name == aspect)
+        .firstOrNull;
+    _cuts
+      ..clear()
+      ..addAll(
+        List<CutTransition>.generate(math.max(0, _clips.length - 1), (i) {
+          final saved = draft['cuts'];
+          final entry = saved is List && i < saved.length ? saved[i] : null;
+          if (entry is! Map) return _noCut;
+          final id = entry['id'] as String?;
+          final effect = [
+            ...TransitionCatalogApi.remote,
+            ...localTransitions,
+          ].where((v) => v.id == id).firstOrNull;
+          return (
+            video: effect == null ? null : CutVideo(effect, const []),
+            seconds: (entry['seconds'] as num?)?.toDouble() ?? _noCut.seconds,
+          );
+        }),
+      );
+    final music = draft['music'];
+    if (music is Map) {
+      _music = MusicTrack(
+        path: music['path'] as String? ?? '',
+        title: music['title'] as String? ?? '',
+        isAsset: music['isAsset'] == true,
+        volume: (music['volume'] as num?)?.toInt() ?? 100,
+        timelineStartSec: (music['timelineStartSec'] as num?)?.toDouble() ?? 0,
+        timelineEndSec: (music['timelineEndSec'] as num?)?.toDouble(),
+        clipStartSec: (music['clipStartSec'] as num?)?.toDouble() ?? 0,
+        clipEndSec: (music['clipEndSec'] as num?)?.toDouble(),
+        fadeIn: music['fadeIn'] == true,
+        fadeOut: music['fadeOut'] == true,
+      );
+    }
+    final effectId = draft['overlayEffectId'] as String?;
+    _overlayEffect = EffectsCatalogApi.byId(effectId);
+    _effectStartSec = (draft['effectStartSec'] as num?)?.toDouble() ?? 0;
+    _effectEndSec = (draft['effectEndSec'] as num?)?.toDouble();
+    _placedStickers
+      ..clear()
+      ..addAll(
+        (draft['stickers'] as List? ?? const []).whereType<Map>().map((item) {
+          final path = item['path'] as String? ?? '';
+          final isAsset = item['isAsset'] == true;
+          return _PlacedVideoSticker(
+            id: item['id'] as String? ?? UniqueKey().toString(),
+            image: isAsset ? AssetImage(path) : FileImage(File(path)),
+            nx: (item['nx'] as num?)?.toDouble() ?? .72,
+            ny: (item['ny'] as num?)?.toDouble() ?? .22,
+            scale: (item['scale'] as num?)?.toDouble() ?? 1,
+          );
+        }),
+      );
+    _textOverlays.clear();
+    for (final raw in (draft['textOverlays'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      final kind = OverlayKind.values
+          .where((v) => v.name == raw['kind'])
+          .firstOrNull;
+      if (kind == null) continue;
+      final align = TextAlignMode.values
+          .where((v) => v.name == raw['align'])
+          .firstOrNull;
+      final textCase = TextCaseMode.values
+          .where((v) => v.name == raw['textCase'])
+          .firstOrNull;
+      double d(String key, double fallback) =>
+          (raw[key] as num?)?.toDouble() ?? fallback;
+      int? n(String key) => (raw[key] as num?)?.toInt();
+      _textOverlays.addOverlay(
+        SlideOverlay(
+          id: raw['id'] as String? ?? UniqueKey().toString(),
+          kind: kind,
+          nx: d('nx', .5),
+          ny: d('ny', .5),
+          scale: d('scale', 1),
+          rotation: d('rotation', 0),
+          text: raw['text'] as String?,
+          colorArgb: n('colorArgb') ?? 0xFFFFFFFF,
+          opacity: d('opacity', 1),
+          fontFamily: raw['fontFamily'] as String? ?? '',
+          fontWeight: n('fontWeight') ?? 700,
+          fontSize: d('fontSize', 20),
+          align: align ?? TextAlignMode.center,
+          textCase: textCase ?? TextCaseMode.none,
+          letterSpacing: d('letterSpacing', 0),
+          lineHeight: d('lineHeight', 1.2),
+          curve: d('curve', 0),
+          strokeColorArgb: n('strokeColorArgb'),
+          strokeWidth: d('strokeWidth', 0),
+          strokeDoubleColorArgb: n('strokeDoubleColorArgb'),
+          bgColorArgb: n('bgColorArgb'),
+          bgOpacity: d('bgOpacity', .15),
+          bgCorner: d('bgCorner', 10),
+          shadowColorArgb: n('shadowColorArgb'),
+          shadowDistance: d('shadowDistance', 4),
+          shadowAngle: d('shadowAngle', 45),
+          shadowOpacity: d('shadowOpacity', .6),
+          shadowBlur: d('shadowBlur', 6),
+          gradientEndArgb: n('gradientEndArgb'),
+          templateId: raw['templateId'] as String?,
+          stickerEmoji: raw['stickerEmoji'] as String?,
+        ),
+      );
+    }
+    _savedGrade = _gradeFromJson(draft['grade']);
+  }
+
+  VideoGrade _gradeFromJson(dynamic raw) {
+    if (raw is! Map) return const VideoGrade();
+    final lookName = raw['look'] as String?;
+    final look = VideoLook.values.where((v) => v.name == lookName).firstOrNull;
+    final adjustments = <VideoAdjustment, double>{};
+    final savedAdjustments = raw['adjustments'];
+    if (savedAdjustments is Map) {
+      for (final entry in savedAdjustments.entries) {
+        final key = VideoAdjustment.values
+            .where((v) => v.name == entry.key)
+            .firstOrNull;
+        if (key != null && entry.value is num) {
+          adjustments[key] = (entry.value as num).toDouble();
+        }
+      }
+    }
+    return VideoGrade(
+      look: look ?? VideoLook.normal,
+      strength: (raw['strength'] as num?)?.toDouble() ?? 1,
+      adjustments: adjustments,
+      curve:
+          (raw['curve'] as List?)
+              ?.whereType<num>()
+              .map((v) => v.toDouble())
+              .toList() ??
+          const [0, 0, 0],
+      wheel: Offset(
+        (raw['wheelX'] as num?)?.toDouble() ?? 0,
+        (raw['wheelY'] as num?)?.toDouble() ?? 0,
+      ),
+    );
+  }
+
+  Map<String, dynamic> _videoDraftState() => {
+    'clips': [
+      for (var i = 0; i < _clips.length; i++)
+        {
+          'trimIn': _trimIn(i),
+          'trimOut': _trimOut(i),
+          'speed': _speedFor(i),
+          'volume': _volumeFor(i),
+          'changePitch': i < _clipChangePitch.length && _clipChangePitch[i],
+          'revealId': _clipRevealIds[i],
+          'revealDuration': _clipRevealDurSec[i],
+          'outRevealId': _clipOutRevealIds[i],
+          'outRevealDuration': _clipOutRevealDurSec[i],
+          'crop': _cropFor(i) == null
+              ? null
+              : {
+                  'left': _cropFor(i)!.left,
+                  'top': _cropFor(i)!.top,
+                  'width': _cropFor(i)!.width,
+                  'height': _cropFor(i)!.height,
+                  'degrees': _cropFor(i)!.degrees,
+                  'aspectRatio': _cropFor(i)!.aspectRatio,
+                  'presetId': _cropFor(i)!.presetId,
+                },
+          'canvas': {
+            'color': _canvases[i].color.toARGB32(),
+            'opacity': _canvases[i].opacity,
+            'scale': _canvases[i].scale,
+            'blurLevel': _canvases[i].blurLevel,
+            'imagePath': _canvases[i].imagePath,
+          },
+        },
+    ],
+    'cuts': [
+      for (final cut in _cuts)
+        {'id': cut.video?.effect.id, 'seconds': cut.seconds},
+    ],
+    'aspectPreset': _aspectPreset?.name,
+    'overlayEffectId': _overlayEffect?.id,
+    'effectStartSec': _effectStartSec,
+    'effectEndSec': _effectEndSec,
+    'stickers': [
+      for (final sticker in _placedStickers)
+        if (_exportSticker(sticker) case final exported?)
+          {
+            'id': sticker.id,
+            'path': exported.path,
+            'isAsset': exported.isAsset,
+            'nx': sticker.nx,
+            'ny': sticker.ny,
+            'scale': sticker.scale,
+          },
+    ],
+    'textOverlays': [
+      for (final o in _textOverlays.overlays)
+        {
+          'id': o.id,
+          'kind': o.kind.name,
+          'nx': o.nx,
+          'ny': o.ny,
+          'scale': o.scale,
+          'rotation': o.rotation,
+          'text': o.text,
+          'colorArgb': o.colorArgb,
+          'opacity': o.opacity,
+          'fontFamily': o.fontFamily,
+          'fontWeight': o.fontWeight,
+          'fontSize': o.fontSize,
+          'align': o.align.name,
+          'textCase': o.textCase.name,
+          'letterSpacing': o.letterSpacing,
+          'lineHeight': o.lineHeight,
+          'curve': o.curve,
+          'strokeColorArgb': o.strokeColorArgb,
+          'strokeWidth': o.strokeWidth,
+          'strokeDoubleColorArgb': o.strokeDoubleColorArgb,
+          'bgColorArgb': o.bgColorArgb,
+          'bgOpacity': o.bgOpacity,
+          'bgCorner': o.bgCorner,
+          'shadowColorArgb': o.shadowColorArgb,
+          'shadowDistance': o.shadowDistance,
+          'shadowAngle': o.shadowAngle,
+          'shadowOpacity': o.shadowOpacity,
+          'shadowBlur': o.shadowBlur,
+          'gradientEndArgb': o.gradientEndArgb,
+          'templateId': o.templateId,
+          'stickerEmoji': o.stickerEmoji,
+        },
+    ],
+    'grade': {
+      'look': _savedGrade.look.name,
+      'strength': _savedGrade.strength,
+      'adjustments': {
+        for (final entry in _savedGrade.adjustments.entries)
+          entry.key.name: entry.value,
+      },
+      'curve': _savedGrade.curve,
+      'wheelX': _savedGrade.wheel.dx,
+      'wheelY': _savedGrade.wheel.dy,
+    },
+    'music': _music == null
+        ? null
+        : {
+            'path': _music!.path,
+            'title': _music!.title,
+            'isAsset': _music!.isAsset,
+            'volume': _music!.volume,
+            'timelineStartSec': _music!.timelineStartSec,
+            'timelineEndSec': _music!.timelineEndSec,
+            'clipStartSec': _music!.clipStartSec,
+            'clipEndSec': _music!.clipEndSec,
+            'fadeIn': _music!.fadeIn,
+            'fadeOut': _music!.fadeOut,
+          },
+  };
+
+  Future<void> _saveVideoDraftAndLeave() async {
+    if (_savingVideoDraft) return;
+    await _pausePreview();
+    if (!mounted) return;
+    if (_clips.isEmpty) {
+      context.go('/home');
+      return;
+    }
+    setState(() => _savingVideoDraft = true);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Draft saving...'),
+        duration: Duration(seconds: 30),
+      ),
+    );
+    try {
+      final saved = await DraftService.saveVideoDraft(
+        videoPaths: _clips,
+        state: _videoDraftState(),
+        durationSec: _totalDurationSec,
+        thumbPath: _filmstripFrames[_clips.first]?.firstOrNull,
+        draftId: _videoDraftId,
+      );
+      _videoDraftId = saved['id'] as String?;
+      if (!mounted) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(const SnackBar(content: Text('Draft saved')));
+      context.go('/home');
+    } catch (e) {
+      if (!mounted) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not save draft: $e')),
+      );
+      setState(() => _savingVideoDraft = false);
+    }
   }
 
   @override
@@ -2245,360 +2606,375 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         (_filterSheetOpen && _expandedFilters) ||
         (_stickerSheetOpen && _expandedStickers);
 
-    return Scaffold(
-      // Keep preview fixed while keyboard lifts TextToolsSheet (slideshow parity).
-      resizeToAvoidBottomInset: _filterSheetOpen || _stickerSheetOpen,
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        // Clip Edit / Music / Effects / Text: Done is in timeline header — hide back.
-        leading: _navbarToolActive
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-                onPressed: () => context.pop(),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_savingVideoDraft) {
+          unawaited(_saveVideoDraftAndLeave());
+        }
+      },
+      child: Scaffold(
+        // Keep preview fixed while keyboard lifts TextToolsSheet (slideshow parity).
+        resizeToAvoidBottomInset: _filterSheetOpen || _stickerSheetOpen,
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          // Clip Edit / Music / Effects / Text: Done is in timeline header — hide back.
+          leading: _navbarToolActive
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                  onPressed: _savingVideoDraft ? null : _saveVideoDraftAndLeave,
+                ),
+          title: const Text('Editor'),
+          actions: [
+            // Hide Export while tool sheets are open; keep the editor back button.
+            if (!_navbarToolActive && !_stickerSheetOpen && !_bgToolsOpen)
+              Padding(
+                padding: EdgeInsets.only(
+                  right: rs.w(12),
+                  top: rs.w(8),
+                  bottom: rs.w(8),
+                ),
+                child: TealPillButton(
+                  label: 'Export',
+                  onPressed: () => unawaited(_openVideoExport()),
+                ),
               ),
-        title: const Text('Editor'),
-        actions: [
-          // Hide Export while tool sheets are open; keep the editor back button.
-          if (!_navbarToolActive && !_stickerSheetOpen)
-            Padding(
-              padding: EdgeInsets.only(
-                right: rs.w(12),
-                top: rs.w(8),
-                bottom: rs.w(8),
-              ),
-              child: TealPillButton(
-                label: 'Export',
-                onPressed: () => unawaited(_openVideoExport()),
-              ),
-            ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              Expanded(
-                child: ColoredBox(
-                  color: Colors.black,
-                  // Fit the project canvas first, then contain each clip within it.
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final videoSize =
-                          _controller?.value.size ?? _heldPreviewFrame?.$1;
-                      if (videoSize == null) {
-                        return const PreparingPreviewOverlay();
-                      }
+          ],
+        ),
+        body: Stack(
+          children: [
+            Column(
+              children: [
+                Expanded(
+                  child: ColoredBox(
+                    color: Colors.black,
+                    // Fit the project canvas first, then contain each clip within it.
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final videoSize =
+                            _controller?.value.size ?? _heldPreviewFrame?.$1;
+                        if (videoSize == null) {
+                          return const PreparingPreviewOverlay();
+                        }
 
-                      final canvasAr = _aspectPreset?.ratio ?? _originalRatio;
-                      final nativeAr =
-                          (videoSize.width > 0 && videoSize.height > 0)
-                          ? videoSize.width / videoSize.height
-                          : canvasAr;
-                      // After Resize, video rect follows crop window aspect.
-                      final crop = _cropFor(_activeIndex);
-                      final videoAr =
-                          (crop != null &&
-                              !crop.isIdentity &&
-                              crop.height > 0 &&
-                              videoSize.width > 0 &&
-                              videoSize.height > 0)
-                          ? (crop.width * videoSize.width) /
-                                (crop.height * videoSize.height)
-                          : nativeAr;
-                      final maxW = constraints.maxWidth;
-                      final maxH = constraints.maxHeight;
-                      late final double canvasW;
-                      late final double canvasH;
-                      if (maxW / maxH > canvasAr) {
-                        canvasH = maxH;
-                        canvasW = canvasH * canvasAr;
-                      } else {
-                        canvasW = maxW;
-                        canvasH = canvasW / canvasAr;
-                      }
-                      late final double videoW;
-                      late final double videoH;
-                      if (canvasW / canvasH > videoAr) {
-                        videoH = canvasH;
-                        videoW = videoH * videoAr;
-                      } else {
-                        videoW = canvasW;
-                        videoH = videoW / videoAr;
-                      }
-                      final effect = _overlayEffect;
-                      final showClipReveal =
-                          _revealOverlayActive &&
-                          (_revealImages[_activeRevealId]?.isNotEmpty ?? false);
+                        final canvasAr = _aspectPreset?.ratio ?? _originalRatio;
+                        final nativeAr =
+                            (videoSize.width > 0 && videoSize.height > 0)
+                            ? videoSize.width / videoSize.height
+                            : canvasAr;
+                        // After Resize, video rect follows crop window aspect.
+                        final crop = _cropFor(_activeIndex);
+                        final videoAr =
+                            (crop != null &&
+                                !crop.isIdentity &&
+                                crop.height > 0 &&
+                                videoSize.width > 0 &&
+                                videoSize.height > 0)
+                            ? (crop.width * videoSize.width) /
+                                  (crop.height * videoSize.height)
+                            : nativeAr;
+                        final maxW = constraints.maxWidth;
+                        final maxH = constraints.maxHeight;
+                        late final double canvasW;
+                        late final double canvasH;
+                        if (maxW / maxH > canvasAr) {
+                          canvasH = maxH;
+                          canvasW = canvasH * canvasAr;
+                        } else {
+                          canvasW = maxW;
+                          canvasH = canvasW / canvasAr;
+                        }
+                        late final double videoW;
+                        late final double videoH;
+                        if (canvasW / canvasH > videoAr) {
+                          videoH = canvasH;
+                          videoW = videoH * videoAr;
+                        } else {
+                          videoW = canvasW;
+                          videoH = videoW / videoAr;
+                        }
+                        final effect = _overlayEffect;
+                        final showClipReveal =
+                            _revealOverlayActive &&
+                            (_revealImages[_activeRevealId]?.isNotEmpty ??
+                                false);
 
-                      return Center(
-                        child: SizedBox(
-                          width: canvasW,
-                          height: canvasH,
-                          child: ClipRect(
-                            child: Stack(
-                              fit: StackFit.expand,
-                              clipBehavior: Clip.hardEdge,
-                              children: [
-                                VideoCanvas(
-                                  settings: _canvas,
-                                  editing: _bgToolsOpen,
-                                  background: _buildCanvasFill(),
-                                  timelineEffect: effect == null
-                                      ? null
-                                      : Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            _VideoLiveEffectOverlay(
-                                              key: const ValueKey(
-                                                'timeline-effect-preview',
+                        return Center(
+                          child: SizedBox(
+                            width: canvasW,
+                            height: canvasH,
+                            child: ClipRect(
+                              child: Stack(
+                                fit: StackFit.expand,
+                                clipBehavior: Clip.hardEdge,
+                                children: [
+                                  VideoCanvas(
+                                    settings: _canvas,
+                                    editing: _bgToolsOpen,
+                                    background: _buildCanvasFill(),
+                                    timelineEffect: effect == null
+                                        ? null
+                                        : Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              _VideoLiveEffectOverlay(
+                                                key: const ValueKey(
+                                                  'timeline-effect-preview',
+                                                ),
+                                                effect: effect,
+                                                positionSec: _globalPositionSec,
+                                                startSec: _effectStartSec,
+                                                endSec:
+                                                    _effectEndSec ??
+                                                    _totalDurationSec,
+                                                onFramesReady: (_) {
+                                                  if (_effectPreviewLoading &&
+                                                      mounted) {
+                                                    setState(() {
+                                                      _effectPreviewLoading =
+                                                          false;
+                                                    });
+                                                  }
+                                                },
                                               ),
-                                              effect: effect,
-                                              positionSec: _globalPositionSec,
-                                              startSec: _effectStartSec,
-                                              endSec:
-                                                  _effectEndSec ??
-                                                  _totalDurationSec,
-                                              onFramesReady: (_) {
-                                                if (_effectPreviewLoading &&
-                                                    mounted) {
-                                                  setState(() {
-                                                    _effectPreviewLoading =
-                                                        false;
-                                                  });
-                                                }
-                                              },
-                                            ),
-                                            if (_effectPreviewLoading)
-                                              const PreparingPreviewOverlay(),
-                                          ],
-                                        ),
-                                  clipReveal: showClipReveal
-                                      ? SizedBox(
-                                          width: videoW,
-                                          height: videoH,
-                                          child: _buildRevealOverlayLayer(),
-                                        )
-                                      : null,
-                                  diamondProgress:
-                                      _revealOverlayActive &&
-                                          _activeRevealId ==
-                                              VideoRevealAnim.diamondOutId
-                                      ? _diamondProgress
-                                      : null,
-                                  child: SizedBox(
-                                    width: videoW,
-                                    height: videoH,
-                                    child: VideoGradePreview(
-                                      grade: grade,
-                                      child: _buildPlayer(videoSize),
+                                              if (_effectPreviewLoading)
+                                                const PreparingPreviewOverlay(),
+                                            ],
+                                          ),
+                                    clipReveal: showClipReveal
+                                        ? SizedBox(
+                                            width: videoW,
+                                            height: videoH,
+                                            child: _buildRevealOverlayLayer(),
+                                          )
+                                        : null,
+                                    diamondProgress:
+                                        _revealOverlayActive &&
+                                            _activeRevealId ==
+                                                VideoRevealAnim.diamondOutId
+                                        ? _diamondProgress
+                                        : null,
+                                    child: SizedBox(
+                                      width: videoW,
+                                      height: videoH,
+                                      child: VideoGradePreview(
+                                        grade: grade,
+                                        child: _buildPlayer(videoSize),
+                                      ),
                                     ),
                                   ),
-                                ),
-                                ?_cutOverlay(),
-                                // CapCut live text: move / rotate / scale handles.
-                                LiveTextOverlaysLayer(
-                                  project: _textOverlays,
-                                  selectedOverlayId: _selectedTextOverlayId,
-                                  onSelectedOverlayId: (id) {
-                                    setState(() {
-                                      _selectedTextOverlayId = id;
-                                      if (id != null) {
-                                        final o = _textOverlays.overlays
-                                            .where((e) => e.id == id)
-                                            .firstOrNull;
-                                        if (o?.text != null) {
-                                          _textFieldController.text = o!.text!;
+                                  ?_cutOverlay(),
+                                  // CapCut live text: move / rotate / scale handles.
+                                  LiveTextOverlaysLayer(
+                                    project: _textOverlays,
+                                    selectedOverlayId: _selectedTextOverlayId,
+                                    onSelectedOverlayId: (id) {
+                                      setState(() {
+                                        _selectedTextOverlayId = id;
+                                        if (id != null) {
+                                          final o = _textOverlays.overlays
+                                              .where((e) => e.id == id)
+                                              .firstOrNull;
+                                          if (o?.text != null) {
+                                            _textFieldController.text =
+                                                o!.text!;
+                                          }
                                         }
-                                      }
-                                    });
-                                  },
-                                  onEditOverlay: (id) =>
-                                      _openTextTools(editOverlayId: id),
-                                  editing: _textToolsOpen,
-                                ),
-                                // CapCut tattoo stickers on preview canvas.
-                                ..._buildPlacedStickerLayers(canvasW, canvasH),
-                                // Selection outline (teal — avoid FX green-screen).
-                                if (_selectedClipIndex != null)
-                                  Positioned.fill(
-                                    child: IgnorePointer(
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: AppColors.primary,
-                                            width: 2,
+                                      });
+                                    },
+                                    onEditOverlay: (id) =>
+                                        _openTextTools(editOverlayId: id),
+                                    editing: _textToolsOpen,
+                                  ),
+                                  // CapCut tattoo stickers on preview canvas.
+                                  ..._buildPlacedStickerLayers(
+                                    canvasW,
+                                    canvasH,
+                                  ),
+                                  // Selection outline (teal — avoid FX green-screen).
+                                  if (_selectedClipIndex != null)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: AppColors.primary,
+                                              width: 2,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                // CapCut: loading while decoding selected In/Out FX
-                                // or preparing a new playback speed.
-                                if (_animPreviewLoading || _speedPreviewLoading)
-                                  const Positioned.fill(
-                                    child: PreparingPreviewOverlay(),
-                                  ),
-                              ],
+                                  // CapCut: loading while decoding selected In/Out FX
+                                  // or preparing a new playback speed.
+                                  if (_animPreviewLoading ||
+                                      _speedPreviewLoading)
+                                    const Positioned.fill(
+                                      child: PreparingPreviewOverlay(),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
-              ),
-              // Fixed play / time / undo row (never jumps when Animation/Speed opens).
-              _buildPlaybackBar(rs),
-              // Fixed height: Animation / Transition close must not resize the preview.
-              // Transition uses the same slot as the Effects tool sheet.
-              SizedBox(
-                height:
-                    _editingCut == null &&
-                        expandedCatalog &&
-                        MediaQuery.viewInsetsOf(context).bottom == 0
-                    ? math.max(
-                        _bottomWorkspaceH,
-                        math.min(360.0, rs.height * .43),
-                      )
-                    : _bottomWorkspaceH,
-                width: double.infinity,
-                // No AnimatedSwitcher cross-fade: keeping the outgoing timeline
-                // mounted attaches `_stripController` to two ListViews → assert.
-                child: _editingCut != null
-                    ? TransitionSheet(
-                        value: _draftCut,
-                        maxSeconds: _maxCutDuration(_editingCut!),
-                        applyAll: _applyAllCuts,
-                        onApplyAll: (all) =>
-                            setState(() => _applyAllCuts = all),
-                        onChange: (cut) => setState(() => _draftCut = cut),
-                        onPreview: _previewCut,
-                        onClose: () => _finishCut(false),
-                        onConfirm: () => _finishCut(true),
-                      )
-                    : _filterSheetOpen
-                    ? _buildFilterSheet()
-                    : _stickerSheetOpen
-                    ? _buildStickerToolSheet()
-                    : _clipEditorSheetOpen || _mediaToolSheetOpen
-                    ? KeyedSubtree(
-                        key: ValueKey(
-                          _animSheetOpen
-                              ? 'anim_sheet'
+                // Fixed play / time / undo row (never jumps when Animation/Speed opens).
+                _buildPlaybackBar(rs),
+                // Fixed height: Animation / Transition close must not resize the preview.
+                // Transition uses the same slot as the Effects tool sheet.
+                SizedBox(
+                  height:
+                      _editingCut == null &&
+                          expandedCatalog &&
+                          MediaQuery.viewInsetsOf(context).bottom == 0
+                      ? math.max(
+                          _bottomWorkspaceH,
+                          math.min(360.0, rs.height * .43),
+                        )
+                      : _bottomWorkspaceH,
+                  width: double.infinity,
+                  // No AnimatedSwitcher cross-fade: keeping the outgoing timeline
+                  // mounted attaches `_stripController` to two ListViews → assert.
+                  child: _editingCut != null
+                      ? TransitionSheet(
+                          value: _draftCut,
+                          maxSeconds: _maxCutDuration(_editingCut!),
+                          applyAll: _applyAllCuts,
+                          onApplyAll: (all) =>
+                              setState(() => _applyAllCuts = all),
+                          onChange: (cut) => setState(() => _draftCut = cut),
+                          onPreview: _previewCut,
+                          onClose: () => _finishCut(false),
+                          onConfirm: () => _finishCut(true),
+                        )
+                      : _filterSheetOpen
+                      ? _buildFilterSheet()
+                      : _stickerSheetOpen
+                      ? _buildStickerToolSheet()
+                      : _clipEditorSheetOpen || _mediaToolSheetOpen
+                      ? KeyedSubtree(
+                          key: ValueKey(
+                            _animSheetOpen
+                                ? 'anim_sheet'
+                                : _speedSheetOpen
+                                ? 'speed_sheet'
+                                : _tool == VideoEditorTool.music
+                                ? 'music_sheet'
+                                : 'effects_sheet',
+                          ),
+                          child: _animSheetOpen
+                              ? _buildClipAnimationSheet(rs)
                               : _speedSheetOpen
-                              ? 'speed_sheet'
+                              ? _buildClipSpeedSheet(rs)
                               : _tool == VideoEditorTool.music
-                              ? 'music_sheet'
-                              : 'effects_sheet',
-                        ),
-                        child: _animSheetOpen
-                            ? _buildClipAnimationSheet(rs)
-                            : _speedSheetOpen
-                            ? _buildClipSpeedSheet(rs)
-                            : _tool == VideoEditorTool.music
-                            ? _buildMusicToolSheet(rs)
-                            : _buildEffectsToolSheet(rs),
-                      )
-                    : KeyedSubtree(
-                        key: const ValueKey('timeline_workspace'),
-                        child: Column(
-                          children: [
-                            // Ratio / BG / Volume replace filmstrip;
-                            // navbar stays.
-                            Expanded(
-                              child: _ratioSheetOpen
-                                  ? _buildRatioToolSheet(rs)
-                                  : _bgSheetOpen
-                                  ? _buildBgToolSheet(rs)
-                                  : _musicToolsOpen &&
-                                        _musicEditOpen &&
-                                        _music != null
-                                  ? MusicEditSheet(
-                                      music: _music!,
-                                      onClose: () => setState(
-                                        () => _musicEditOpen = false,
-                                      ),
-                                      onSave: _onMusicEditSaved,
-                                    )
-                                  : _musicToolsOpen && _musicVolumeOpen
-                                  ? _buildMusicVolumeSheet(rs)
-                                  : _buildTimelineFilmstripPanel(rs),
-                            ),
-                            if (_selectedClipIndex != null)
-                              _buildClipToolsNavbar(rs)
-                            else if (_musicToolsOpen)
-                              _buildMusicEditorToolbar(rs)
-                            else if (_effectsToolsOpen)
-                              _buildEffectsEditorToolbar(rs)
-                            else if (_bgToolsOpen)
-                              _buildBackgroundEditorToolbar(rs)
-                            else
-                              _buildBottomTools(rs),
-                          ],
-                        ),
-                      ),
-              ),
-              // Keep the entire fixed-height workspace above system navigation.
-              SizedBox(height: MediaQuery.paddingOf(context).bottom),
-            ],
-          ),
-          // Slideshow-identical TextToolsSheet overlay (keyboard lifts sheet only).
-          if (_textToolsOpen)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: ListenableBuilder(
-                listenable: _textFocusNode,
-                builder: (context, _) {
-                  final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-                  final safeBottom = MediaQuery.paddingOf(context).bottom;
-                  final keyboardOpen = keyboard > 0 || _textFocusNode.hasFocus;
-                  final hasOverlay = _selectedTextOverlayId != null;
-                  final bodyH = (hasOverlay && !keyboardOpen)
-                      ? TextToolsSheet.sheetBodyHeight
-                      : 64.0;
-                  return AnimatedPadding(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOut,
-                    padding: EdgeInsets.only(
-                      bottom: keyboard > 0 ? keyboard : safeBottom,
-                    ),
-                    child: Material(
-                      elevation: 12,
-                      color: Colors.white,
-                      clipBehavior: Clip.hardEdge,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOut,
-                        height: bodyH,
-                        clipBehavior: Clip.hardEdge,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          border: Border(
-                            top: BorderSide(color: AppColors.border),
+                              ? _buildMusicToolSheet(rs)
+                              : _buildEffectsToolSheet(rs),
+                        )
+                      : KeyedSubtree(
+                          key: const ValueKey('timeline_workspace'),
+                          child: Column(
+                            children: [
+                              // Ratio / BG / Volume replace filmstrip;
+                              // navbar stays.
+                              Expanded(
+                                child: _ratioSheetOpen
+                                    ? _buildRatioToolSheet(rs)
+                                    : _bgSheetOpen
+                                    ? _buildBgToolSheet(rs)
+                                    : _musicToolsOpen &&
+                                          _musicEditOpen &&
+                                          _music != null
+                                    ? MusicEditSheet(
+                                        music: _music!,
+                                        onClose: () => setState(
+                                          () => _musicEditOpen = false,
+                                        ),
+                                        onSave: _onMusicEditSaved,
+                                      )
+                                    : _musicToolsOpen && _musicVolumeOpen
+                                    ? _buildMusicVolumeSheet(rs)
+                                    : _buildTimelineFilmstripPanel(rs),
+                              ),
+                              if (_selectedClipIndex != null)
+                                _buildClipToolsNavbar(rs)
+                              else if (_musicToolsOpen)
+                                _buildMusicEditorToolbar(rs)
+                              else if (_effectsToolsOpen)
+                                _buildEffectsEditorToolbar(rs)
+                              else if (_bgToolsOpen)
+                                _buildBackgroundEditorToolbar(rs)
+                              else
+                                _buildBottomTools(rs),
+                            ],
                           ),
                         ),
-                        child: TextToolsSheet(
-                          project: _textOverlays,
-                          controller: _textFieldController,
-                          focusNode: _textFocusNode,
-                          selectedOverlayId: _selectedTextOverlayId,
-                          onSelectedOverlayId: (id) =>
-                              setState(() => _selectedTextOverlayId = id),
-                          onClose: _closeTextTools,
-                          onConfirm: () => setState(() {}),
-                          compactKeyboardPhase: !hasOverlay || keyboardOpen,
+                ),
+                // Keep the entire fixed-height workspace above system navigation.
+                SizedBox(height: MediaQuery.paddingOf(context).bottom),
+              ],
+            ),
+            // Slideshow-identical TextToolsSheet overlay (keyboard lifts sheet only).
+            if (_textToolsOpen)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: ListenableBuilder(
+                  listenable: _textFocusNode,
+                  builder: (context, _) {
+                    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+                    final safeBottom = MediaQuery.paddingOf(context).bottom;
+                    final keyboardOpen =
+                        keyboard > 0 || _textFocusNode.hasFocus;
+                    final hasOverlay = _selectedTextOverlayId != null;
+                    final bodyH = (hasOverlay && !keyboardOpen)
+                        ? TextToolsSheet.sheetBodyHeight
+                        : 64.0;
+                    return AnimatedPadding(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      padding: EdgeInsets.only(
+                        bottom: keyboard > 0 ? keyboard : safeBottom,
+                      ),
+                      child: Material(
+                        elevation: 12,
+                        color: Colors.white,
+                        clipBehavior: Clip.hardEdge,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOut,
+                          height: bodyH,
+                          clipBehavior: Clip.hardEdge,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            border: Border(
+                              top: BorderSide(color: AppColors.border),
+                            ),
+                          ),
+                          child: TextToolsSheet(
+                            project: _textOverlays,
+                            controller: _textFieldController,
+                            focusNode: _textFocusNode,
+                            selectedOverlayId: _selectedTextOverlayId,
+                            onSelectedOverlayId: (id) =>
+                                setState(() => _selectedTextOverlayId = id),
+                            onClose: _closeTextTools,
+                            onConfirm: () => setState(() {}),
+                            compactKeyboardPhase: !hasOverlay || keyboardOpen,
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

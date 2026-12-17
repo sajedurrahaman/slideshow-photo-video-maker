@@ -19,14 +19,8 @@ final GoRouter appRouter = GoRouter(
   navigatorKey: rootNavigatorKey,
   initialLocation: '/',
   routes: [
-    GoRoute(
-      path: '/',
-      builder: (context, state) => const SplashScreen(),
-    ),
-    GoRoute(
-      path: '/home',
-      builder: (context, state) => const HomeScreen(),
-    ),
+    GoRoute(path: '/', builder: (context, state) => const SplashScreen()),
+    GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
     GoRoute(
       path: '/gallery',
       builder: (context, state) {
@@ -44,34 +38,30 @@ final GoRouter appRouter = GoRouter(
         );
       },
     ),
-    GoRoute(
-      path: '/editor',
-      builder: (context, state) => const EditorScreen(),
-    ),
+    GoRoute(path: '/editor', builder: (context, state) => const EditorScreen()),
     GoRoute(
       path: '/video-editor',
       builder: (context, state) {
         final extra = state.extra;
+        if (extra is Map<String, dynamic> && extra['kind'] == 'video') {
+          return VideoEditorScreen(
+            videoPaths:
+                (extra['videoPaths'] as List?)?.whereType<String>().toList() ??
+                const <String>[],
+            initialDraft: extra,
+          );
+        }
         final paths = extra is List<String>
             ? extra
             : extra is List
-                ? extra.whereType<String>().toList()
-                : <String>[];
+            ? extra.whereType<String>().toList()
+            : <String>[];
         return VideoEditorScreen(videoPaths: paths);
       },
     ),
-    GoRoute(
-      path: '/crop',
-      builder: (context, state) => const CropScreen(),
-    ),
-    GoRoute(
-      path: '/music',
-      builder: (context, state) => const MusicScreen(),
-    ),
-    GoRoute(
-      path: '/export',
-      builder: (context, state) => const ExportScreen(),
-    ),
+    GoRoute(path: '/crop', builder: (context, state) => const CropScreen()),
+    GoRoute(path: '/music', builder: (context, state) => const MusicScreen()),
+    GoRoute(path: '/export', builder: (context, state) => const ExportScreen()),
     GoRoute(
       path: '/video-export',
       builder: (context, state) {
@@ -85,10 +75,7 @@ final GoRouter appRouter = GoRouter(
       path: '/creations',
       builder: (context, state) => const MyCreationScreen(),
     ),
-    GoRoute(
-      path: '/drafts',
-      builder: (context, state) => const DraftsScreen(),
-    ),
+    GoRoute(path: '/drafts', builder: (context, state) => const DraftsScreen()),
     GoRoute(
       path: '/settings',
       builder: (context, state) => const SettingsScreen(),
