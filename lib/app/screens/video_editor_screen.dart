@@ -24,6 +24,7 @@ import '../models/video_grade.dart';
 import '../models/video_reveal_anim.dart';
 import '../services/effect_overlay_service.dart';
 import '../services/effects_catalog_api.dart';
+import '../services/video_export_service.dart';
 import '../services/transition_catalog_api.dart';
 import '../services/fx_catalog_api.dart';
 import '../services/text_overlay_host.dart';
@@ -432,6 +433,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _musicEditOpen ||
       _musicVolumeOpen ||
       _mediaToolSheetOpen ||
+      _filterSheetOpen ||
       _tool == VideoEditorTool.edit ||
       _tool == VideoEditorTool.text ||
       _tool == VideoEditorTool.music ||
@@ -470,10 +472,23 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   /// Serialize FFmpeg so filmstrip doesn't fight preview proxy (CapCut-like).
   Future<void> _ffmpegChain = Future.value();
 
+  /// While the export screen is open, queued editor encodes wait.
+  Completer<void>? _ffmpegHold;
+
   Future<T> _runFfmpegJob<T>(Future<T> Function() job) {
-    final run = _ffmpegChain.then((_) => job());
+    final run = _ffmpegChain.then((_) async {
+      final hold = _ffmpegHold?.future;
+      if (hold != null) await hold;
+      return job();
+    });
     _ffmpegChain = run.then((_) {}, onError: (_) {});
     return run;
+  }
+
+  void _releaseEditorFfmpeg() {
+    final hold = _ffmpegHold;
+    _ffmpegHold = null;
+    if (hold != null && !hold.isCompleted) hold.complete();
   }
 
   double get _pixelsPerSecond => AppResponsive.of(context).w(44);
@@ -505,7 +520,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Future<void> _refreshRemoteCatalogs() async {
-    await Future.wait([FxCatalogApi.refresh(), EffectsCatalogApi.refresh(), TransitionCatalogApi.refresh()]);
+    await Future.wait([
+      FxCatalogApi.refresh(),
+      EffectsCatalogApi.refresh(),
+      TransitionCatalogApi.refresh(),
+    ]);
     if (mounted) setState(() {});
   }
 
@@ -521,6 +540,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   @override
   void dispose() {
+    _releaseEditorFfmpeg();
     _scrubTimer?.cancel();
     _stripController.removeListener(_onStripScroll);
     _stripController.dispose();
@@ -2240,8 +2260,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               ),
         title: const Text('Editor'),
         actions: [
-          // Same tool states: Done lives in header — hide Export.
-          if (!_navbarToolActive)
+          // Hide Export while tool sheets are open; keep the editor back button.
+          if (!_navbarToolActive && !_stickerSheetOpen)
             Padding(
               padding: EdgeInsets.only(
                 right: rs.w(12),
@@ -2250,11 +2270,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               ),
               child: TealPillButton(
                 label: 'Export',
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Video export coming soon')),
-                  );
-                },
+                onPressed: () => unawaited(_openVideoExport()),
               ),
             ),
         ],
@@ -2438,7 +2454,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               // Fixed height: Animation / Transition close must not resize the preview.
               // Transition uses the same slot as the Effects tool sheet.
               SizedBox(
-                height: _editingCut == null &&
+                height:
+                    _editingCut == null &&
                         expandedCatalog &&
                         MediaQuery.viewInsetsOf(context).bottom == 0
                     ? math.max(
@@ -2584,6 +2601,87 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         ],
       ),
     );
+  }
+
+  VideoExportRequest _videoExportRequest() {
+    final clips = <VideoExportClip>[];
+    for (var i = 0; i < _clips.length; i++) {
+      final canvas = i < _canvases.length
+          ? _canvases[i]
+          : VideoCanvasSettings();
+      double? blur;
+      String? background;
+      final level = canvas.blurLevel;
+      if (level != null && level > 0) {
+        blur = _bgBlurSigmas[level.clamp(0, _bgBlurSigmas.length - 1)];
+      } else if (canvas.imagePath != null && canvas.imagePath!.isNotEmpty) {
+        background = canvas.imagePath;
+      }
+      final pitch =
+          i >= 0 && i < _clipChangePitch.length && _clipChangePitch[i];
+      clips.add(
+        VideoExportClip(
+          path: _clips[i],
+          trimIn: _trimIn(i),
+          trimOut: math.max(_trimIn(i) + 0.05, _trimOut(i)),
+          speed: _speedFor(i),
+          volume: _volumeFor(i),
+          changePitch: pitch,
+          crop: _cropFor(i),
+          canvasColor: canvas.color,
+          canvasOpacity: canvas.opacity,
+          canvasScale: canvas.scale,
+          blurSigma: blur,
+          backgroundImage: background,
+        ),
+      );
+    }
+    return VideoExportRequest(
+      clips: clips,
+      aspectRatio: _aspectPreset?.ratio ?? _originalRatio,
+      grade: _filterSheetOpen ? _draftGrade : _savedGrade,
+      music: _music,
+      stickers: [
+        for (final sticker in _placedStickers) ?_exportSticker(sticker),
+      ],
+    );
+  }
+
+  VideoExportSticker? _exportSticker(_PlacedVideoSticker sticker) {
+    final image = sticker.image;
+    if (image is AssetImage) {
+      return VideoExportSticker(
+        path: image.assetName,
+        isAsset: true,
+        nx: sticker.nx,
+        ny: sticker.ny,
+        scale: sticker.scale,
+      );
+    }
+    if (image is FileImage) {
+      return VideoExportSticker(
+        path: image.file.path,
+        isAsset: false,
+        nx: sticker.nx,
+        ny: sticker.ny,
+        scale: sticker.scale,
+      );
+    }
+    return null;
+  }
+
+  /// Pause playback, then open the video export screen (resolution + encode).
+  Future<void> _openVideoExport() async {
+    await _pausePreview();
+    if (!mounted || _clips.isEmpty) return;
+    _ffmpegHold ??= Completer<void>();
+    try {
+      await FFmpegKit.cancel();
+      if (!mounted) return;
+      await context.push('/video-export', extra: _videoExportRequest());
+    } finally {
+      _releaseEditorFfmpeg();
+    }
   }
 
   /// CapCut: pause preview when opening tools / Animation.
@@ -3125,7 +3223,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         final stills = _filmstripFrames[_clips[other]];
         if (stills != null && stills.isNotEmpty) {
           final seconds = onIncoming ? _trimOut(other) : _trimIn(other);
-          adjacent = FileImage(File(stills[(seconds * _filmstripFps).floor().clamp(0, stills.length - 1)]));
+          adjacent = FileImage(
+            File(
+              stills[(seconds * _filmstripFps).floor().clamp(
+                0,
+                stills.length - 1,
+              )],
+            ),
+          );
         }
       }
       return CutOverlay(
@@ -3246,6 +3351,74 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     });
     _syncRevealOverlayFromMain();
     _syncStripToPlayhead();
+  }
+
+  Future<void> _reorderClip(int from, int to) async {
+    if (from == to ||
+        from < 0 ||
+        to < 0 ||
+        from >= _clips.length ||
+        to >= _clips.length ||
+        _loadingClip) {
+      return;
+    }
+
+    final wasPlaying = _playing;
+    final activeBefore = _activeIndex;
+    final activeSourcePosition = _position;
+    final incomingCuts = <CutTransition>[_noCut, for (final cut in _cuts) cut];
+    void move<T>(List<T> values) {
+      final item = values.removeAt(from);
+      values.insert(to, item);
+    }
+
+    await _pausePreview();
+    if (!mounted) return;
+    setState(() {
+      move(_clips);
+      move(_clipTrimIn);
+      move(_clipTrimOut);
+      move(_clipVolumes);
+      move(_clipSpeeds);
+      move(_clipChangePitch);
+      move(_clipCrops);
+      move(_canvases);
+      move(_clipRevealIds);
+      move(_clipRevealDurSec);
+      move(_clipOutRevealIds);
+      move(_clipOutRevealDurSec);
+      move(incomingCuts);
+      _cuts
+        ..clear()
+        ..addAll(incomingCuts.skip(1));
+
+      if (activeBefore == from) {
+        _activeIndex = to;
+      } else if (from < to && activeBefore > from && activeBefore <= to) {
+        _activeIndex = activeBefore - 1;
+      } else if (from > to && activeBefore >= to && activeBefore < from) {
+        _activeIndex = activeBefore + 1;
+      }
+      _selectedClipIndex = null;
+      _editingCut = null;
+      _stoppedAtClipEnd = false;
+    });
+
+    final activeMoved = activeBefore == from;
+    if (activeMoved) {
+      unawaited(() async {
+        final loaded = await _loadClip(
+          _activeIndex,
+          seekTo: activeSourcePosition,
+        );
+        if (loaded && wasPlaying && mounted) await _togglePlay();
+      }());
+    } else if (wasPlaying) {
+      unawaited(_togglePlay());
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncStripToPlayhead();
+    });
   }
 
   Widget _videoFilmstrip(AppResponsive rs, double playheadX) {
@@ -4102,16 +4275,55 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     // Deselected by default — no cyan/blur border. Selection chrome is overlay.
     // Key on speed/width so strip remounts after Speed ✓ (no stale cells).
     final speedKey = _speedFor(index).toStringAsFixed(3);
-    return GestureDetector(
-      onTap: () => _selectClip(index),
-      child: SizedBox(
-        key: ValueKey('strip_${index}_${speedKey}_${width.toStringAsFixed(1)}'),
-        width: width,
-        height: height,
-        child: _clipThumbContent(index, width, height, pps),
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (details) =>
+          details.data != index && !_loadingClip,
+      onAcceptWithDetails: (details) =>
+          unawaited(_reorderClip(details.data, index)),
+      builder: (context, candidates, rejected) => DecoratedBox(
+        decoration: candidates.isEmpty
+            ? const BoxDecoration()
+            : BoxDecoration(
+                border: Border.all(color: AppColors.primary, width: 2),
+                borderRadius: BorderRadius.circular(4),
+              ),
+        child: LongPressDraggable<int>(
+          data: index,
+          maxSimultaneousDrags: _clips.length > 1 ? 1 : 0,
+          delay: const Duration(milliseconds: 250),
+          feedback: Material(
+            color: Colors.transparent,
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: _clipThumbContent(index, width, height, pps),
+            ),
+          ),
+          childWhenDragging: Opacity(
+            opacity: .35,
+            child: _tileBody(index, speedKey, width, height, pps),
+          ),
+          child: GestureDetector(
+            onTap: () => _selectClip(index),
+            child: _tileBody(index, speedKey, width, height, pps),
+          ),
+        ),
       ),
     );
   }
+
+  Widget _tileBody(
+    int index,
+    String speedKey,
+    double width,
+    double height,
+    double pps,
+  ) => SizedBox(
+    key: ValueKey('strip_${index}_${speedKey}_${width.toStringAsFixed(1)}'),
+    width: width,
+    height: height,
+    child: _clipThumbContent(index, width, height, pps),
+  );
 
   /// CapCut Animation page: In/Out + FX thumbs + duration slider.
   Widget _buildClipAnimationSheet(AppResponsive rs) {
@@ -4248,11 +4460,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                       });
                     },
                     thumb: const Center(
-                      child: Icon(
-                        Icons.block,
-                        color: Colors.white54,
-                        size: 28,
-                      ),
+                      child: Icon(Icons.block, color: Colors.white54, size: 28),
                     ),
                   );
                 }
@@ -5599,10 +5807,7 @@ class _AnimationOptionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: ColoredBox(
-                color: const Color(0xff2c2c2e),
-                child: thumb,
-              ),
+              child: ColoredBox(color: const Color(0xff2c2c2e), child: thumb),
             ),
             Container(
               height: labelHeight,

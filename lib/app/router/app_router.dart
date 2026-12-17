@@ -12,6 +12,8 @@ import '../screens/my_creation_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/splash_screen.dart';
 import '../screens/video_editor_screen.dart';
+import '../screens/video_export_screen.dart';
+import '../services/video_export_service.dart';
 
 final GoRouter appRouter = GoRouter(
   navigatorKey: rootNavigatorKey,
@@ -69,6 +71,15 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/export',
       builder: (context, state) => const ExportScreen(),
+    ),
+    GoRoute(
+      path: '/video-export',
+      builder: (context, state) {
+        final extra = state.extra;
+        return VideoExportScreen(
+          request: extra is VideoExportRequest ? extra : null,
+        );
+      },
     ),
     GoRoute(
       path: '/creations',

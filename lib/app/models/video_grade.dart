@@ -627,7 +627,8 @@ class VideoGrade {
     _ => value(item) != 0,
   };
 
-  ColorFilter? get colorFilter {
+  /// 4×5 color matrix (0–255 inputs), same values [colorFilter] applies.
+  List<double> get colorMatrix {
     var brightness = value(VideoAdjustment.brightness) * 128;
     var contrast = 1 + value(VideoAdjustment.contrast);
     var saturation = 1 + value(VideoAdjustment.saturation);
@@ -692,6 +693,12 @@ class VideoGrade {
       final lift = fade * 68 + math.max(0.0, lightness) * 255;
       matrix = _compose(_tone(1, 1, lift, gains: [gain, gain, gain]), matrix);
     }
+    return matrix;
+  }
+
+  ColorFilter? get colorFilter {
+    final matrix = colorMatrix;
+    final base = VideoLook.normal.matrix;
     for (var i = 0; i < 20; i++) {
       if (matrix[i] != base[i]) return ColorFilter.matrix(matrix);
     }
