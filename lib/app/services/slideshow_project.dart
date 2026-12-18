@@ -2619,7 +2619,10 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     unawaited(_startPreviewMusicAt(previewPositionSec));
 
     // Slightly gentler than encode FPS so JPEG decode can keep up (less blink).
-    final frameMs = (1000 / previewFps).round().clamp(28, 90);
+    // Match the baked timeline's FPS. Capping this at 90 ms made previews
+    // run too fast when slideDurationSec was above roughly 2.7 seconds
+    // (the configured preview FPS can be as low as 4.8 FPS).
+    final frameMs = (1000 / previewFps).round().clamp(28, 250);
     var musicSyncCounter = 0;
     _previewTimer = Timer.periodic(Duration(milliseconds: frameMs), (timer) {
       if (generation != _previewGeneration || !isPreviewPlaying) {
