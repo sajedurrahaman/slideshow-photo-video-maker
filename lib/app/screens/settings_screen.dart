@@ -14,8 +14,14 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _lightMode = true;
+  final bool _lightMode = true;
   String _language = 'English (US)';
+
+  void _showLightModeComingSoon() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Coming soon')));
+  }
 
   Future<void> _openUrl(String url) async {
     final uri = Uri.parse(url);
@@ -94,15 +100,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       body: ResponsiveBody(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(rs.w(24), rs.h(24), rs.w(24), rs.h(28)),
+          padding: EdgeInsets.fromLTRB(rs.w(24), rs.h(16), rs.w(24), rs.h(16)),
           children: [
             _card(
               cardColor,
               child: _row(
                 icon: _SettingsIcon(
                   size: iconSize,
-                  colors: const [Color(0xFF29A7FF), Color(0xFF4D55FF)],
-                  icon: Icons.translate_rounded,
+                  asset: 'assets/images/settings/language.png',
                 ),
                 title: 'Language',
                 titleColor: titleColor,
@@ -130,8 +135,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: _row(
                 icon: _SettingsIcon(
                   size: iconSize,
-                  colors: const [Color(0xFFFF9B42), Color(0xFFFF4D48)],
-                  icon: Icons.wb_sunny_rounded,
+                  asset: 'assets/images/settings/light_mode.png',
                 ),
                 title: 'Light Mode',
                 titleColor: titleColor,
@@ -141,9 +145,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   inactiveTrackColor: const Color(0xFF4D5361),
                   activeThumbColor: Colors.white,
                   inactiveThumbColor: const Color(0xFFB6BAC3),
-                  onChanged: (value) => setState(() => _lightMode = value),
+                  onChanged: (_) => _showLightModeComingSoon(),
                 ),
-                onTap: () => setState(() => _lightMode = !_lightMode),
+                onTap: _showLightModeComingSoon,
               ),
             ),
             SizedBox(height: rs.h(14)),
@@ -154,8 +158,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _row(
                     icon: _SettingsIcon(
                       size: iconSize,
-                      colors: const [Color(0xFFFF9E35), Color(0xFFFF3158)],
-                      icon: Icons.person_add_alt_1_rounded,
+                      asset: 'assets/images/settings/share_with_friend.png',
                     ),
                     title: 'Share with Friend',
                     titleColor: titleColor,
@@ -171,8 +174,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _row(
                     icon: _SettingsIcon(
                       size: iconSize,
-                      colors: const [Color(0xFFFFD928), Color(0xFFFF8A00)],
-                      icon: Icons.star_rounded,
+                      asset: 'assets/images/settings/rate_us.png',
                     ),
                     title: 'Rate Us',
                     titleColor: titleColor,
@@ -181,8 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _row(
                     icon: _SettingsIcon(
                       size: iconSize,
-                      colors: const [Color(0xFF31B7FF), Color(0xFF6D62FF)],
-                      icon: Icons.dashboard_customize_rounded,
+                      asset: 'assets/images/settings/more_app.png',
                     ),
                     title: 'More App',
                     titleColor: titleColor,
@@ -199,8 +200,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _row(
                     icon: _SettingsIcon(
                       size: iconSize,
-                      colors: const [Color(0xFF00B98A), Color(0xFF00D58A)],
-                      icon: Icons.verified_user_rounded,
+                      asset: 'assets/images/settings/privacy_policy.png',
                     ),
                     title: 'Privacy Policy',
                     titleColor: titleColor,
@@ -211,8 +211,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _row(
                     icon: _SettingsIcon(
                       size: iconSize,
-                      colors: const [Color(0xFFFF5B74), Color(0xFFFFA900)],
-                      icon: Icons.assignment_rounded,
+                      asset: 'assets/images/settings/terms_conditions.png',
                     ),
                     title: 'Terms & Conditions',
                     titleColor: titleColor,
@@ -249,7 +248,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(
-        height: rs.h(82),
+        height: rs.h(72),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: rs.w(22)),
           child: Row(
@@ -277,29 +276,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 class _SettingsIcon extends StatelessWidget {
-  const _SettingsIcon({
-    required this.size,
-    required this.colors,
-    required this.icon,
-  });
+  const _SettingsIcon({required this.size, required this.asset});
 
   final double size;
-  final List<Color> colors;
-  final IconData icon;
+  final String asset;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: colors,
-        ),
-        borderRadius: BorderRadius.circular(size * .28),
-      ),
-      child: Icon(icon, size: size * .58, color: Colors.white),
-    ),
+    child: Image.asset(asset, fit: BoxFit.contain, excludeFromSemantics: true),
   );
 }
