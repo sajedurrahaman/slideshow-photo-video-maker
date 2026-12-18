@@ -205,7 +205,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: 'Privacy Policy',
                     titleColor: titleColor,
                     onTap: () => _openUrl(
-                      'https://sites.google.com/view/graphicscycle/home',
+                      'https://sites.google.com/view/slideshow-photovideomaker',
                     ),
                   ),
                   _row(
