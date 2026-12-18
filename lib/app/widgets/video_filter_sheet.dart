@@ -379,7 +379,7 @@ class _AdjustState extends State<_Adjust> {
                   ].contains(control)
                   ? TextButton(
                       onPressed: () => _choose(control),
-                      child: AppText(tr('Edit {0}', [tr(control.label)])),
+                      child: AppText('Edit {0}', arguments: [tr(control.label)]),
                     )
                   : Row(
                       children: [

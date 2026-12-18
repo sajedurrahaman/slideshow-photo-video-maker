@@ -72,7 +72,7 @@ class _MusicScreenState extends State<MusicScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: AppText(tr('Playback failed: {0}', [e]))),
+        SnackBar(content: const AppText('Could not play audio. Please try again.')),
       );
     }
   }
@@ -200,8 +200,7 @@ class _MusicScreenState extends State<MusicScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  AppText(
-                    tr('Volume {0}%', [selected.volume]),
+                  AppText('Volume {0}%', arguments: [selected.volume],
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 13,

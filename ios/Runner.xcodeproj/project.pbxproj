@@ -19,6 +19,7 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A1F1B0012E1234000FIRE01 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = A1F1B0002E1234000FIRE01 /* GoogleService-Info.plist */; };
 		E25CCF2B3422FB71D817F0EE /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6EB41D50B6548A1DEAD1B2D6 /* Pods_Runner.framework */; };
+		32B04D507091420B9C1D1753 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = BEF989BFF51C41FAA1ABB233 /* InfoPlist.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -72,6 +73,7 @@
 		9B2F656A72711FCCBCC2A70B /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		A888CCC0A756C80C9F64F110 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		C458825349C36BFEE963848B /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+		BEF989BFF51C41FAA1ABB233 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -152,6 +154,7 @@
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
+				BEF989BFF51C41FAA1ABB233 /* InfoPlist.xcstrings */,
 				A1F1B0002E1234000FIRE01 /* GoogleService-Info.plist */,
 				A1F1B0022E1234000FIRE02 /* Runner.entitlements */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -250,6 +253,35 @@
 			knownRegions = (
 				en,
 				Base,
+				"ar",
+				"cs",
+				"de",
+				"el",
+				"es-419",
+				"fi",
+				"fil",
+				"fr",
+				"he",
+				"hu",
+				"id",
+				"it",
+				"ja",
+				"km",
+				"ko",
+				"ms-MY",
+				"my-MM",
+				"nl",
+				"pl",
+				"pt-BR",
+				"ro",
+				"ru",
+				"sv",
+				"th",
+				"tr",
+				"uk",
+				"ur",
+				"vi",
+				"zh-Hant",
 			);
 			mainGroup = 97C146E51CF9000F007C117D;
 			packageReferences = (
@@ -280,6 +312,7 @@
 				97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */,
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
+				32B04D507091420B9C1D1753 /* InfoPlist.xcstrings in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				A1F1B0012E1234000FIRE01 /* GoogleService-Info.plist in Resources */,
 			);

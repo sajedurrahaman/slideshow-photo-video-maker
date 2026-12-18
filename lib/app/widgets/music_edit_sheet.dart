@@ -345,7 +345,7 @@ class _MusicEditSheetState extends State<MusicEditSheet> {
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.close, size: 20),
                 ),
-                Expanded(child: SheetTitle(music.title)),
+                Expanded(child: SheetTitle(music.title, translate: false)),
                 Padding(
                   padding: const EdgeInsets.only(right: 16, top: 4, bottom: 4),
                   child: TealPillButton(label: 'Save', onPressed: _commit),

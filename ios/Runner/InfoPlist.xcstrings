@@ -1,0 +1,561 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSPhotoLibraryUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحتاج هذا التطبيق إلى الوصول إلى الصور لإنشاء عروض الشرائح."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato aplikace potřebuje k vytváření prezentací přístup k fotografiím."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App benötigt Fotozugriff, um Diashows zu erstellen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αυτή η εφαρμογή χρειάζεται πρόσβαση στις φωτογραφίες για τη δημιουργία προβολών διαφανειών."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app needs photo access to create slideshows."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta aplicación necesita acceso a fotografías para crear presentaciones de diapositivas."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tämä sovellus tarvitsee valokuvien käyttöoikeuden diaesityksiä varten."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ang app na ito ay nangangailangan ng access sa larawan upang lumikha ng mga slideshow."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette application nécessite un accès aux photos pour créer des diaporamas."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפליקציה זו זקוקה לגישה לתמונות כדי ליצור מצגות."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ennek az alkalmazásnak fotó-hozzáférésre van szüksége diavetítések létrehozásához."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplikasi ini memerlukan akses foto untuk membuat tayangan slide."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa app necessita dell'accesso alle foto per creare presentazioni."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアプリでは、スライドショーを作成するには写真へのアクセスが必要です。"
+          }
+        },
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "កម្មវិធីនេះត្រូវការការចូលប្រើរូបថតដើម្បីបង្កើតការបញ្ចាំងស្លាយ។"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "슬라이드쇼를 만들려면 이 앱에 사진 액세스 권한이 필요합니다."
+          }
+        },
+        "ms-MY": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apl ini memerlukan akses foto untuk membuat tayangan slaid."
+          }
+        },
+        "my-MM": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ဆလိုက်ရှိုးများဖန်တီးရန် ဤအက်ပ်သည် ဓာတ်ပုံဝင်ရောက်ခွင့် လိုအပ်သည်။"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze app heeft fototoegang nodig om diavoorstellingen te maken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta aplikacja potrzebuje dostępu do zdjęć, aby tworzyć pokazy slajdów."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este aplicativo precisa de acesso a fotos para criar apresentações de slides."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Această aplicație necesită acces la fotografii pentru a crea prezentări de diapozitive."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этому приложению требуется доступ к фотографиям для создания слайд-шоу."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den här appen behöver fotoåtkomst för att skapa bildspel."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "แอปนี้ต้องมีสิทธิ์เข้าถึงรูปภาพเพื่อสร้างสไลด์โชว์"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu uygulamanın slayt gösterileri oluşturmak için fotoğraf erişimine ihtiyacı var."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цій програмі потрібен доступ до фотографій для створення слайд-шоу."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اس ایپ کو سلائیڈ شو بنانے کے لیے تصویر تک رسائی درکار ہے۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ứng dụng này cần quyền truy cập ảnh để tạo trình chiếu."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此應用程式需要照片存取權限才能建立幻燈片。"
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحتاج هذا التطبيق إلى إذن لحفظ مقاطع الفيديو المصدرة."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato aplikace potřebuje oprávnění k ukládání exportovaných videí."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App benötigt eine Berechtigung zum Speichern exportierter Videos."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αυτή η εφαρμογή χρειάζεται άδεια για την αποθήκευση εξαγόμενων βίντεο."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app needs permission to save exported videos."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta aplicación necesita permiso para guardar videos exportados."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tämä sovellus tarvitsee luvan tallentaa vietyjä videoita."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ang app na ito ay nangangailangan ng pahintulot upang i-save ang mga na-export na video."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette application a besoin d'une autorisation pour enregistrer des vidéos exportées."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפליקציה זו זקוקה להרשאה כדי לשמור סרטונים מיוצאים."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ennek az alkalmazásnak engedélyre van szüksége az exportált videók mentéséhez."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplikasi ini memerlukan izin untuk menyimpan video yang diekspor."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa app richiede l'autorizzazione per salvare i video esportati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアプリにはエクスポートされたビデオを保存する権限が必要です。"
+          }
+        },
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "កម្មវិធីនេះត្រូវការការអនុញ្ញាតដើម្បីរក្សាទុកវីដេអូដែលបាននាំចេញ។"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 앱은 내보낸 동영상을 저장하려면 권한이 필요합니다."
+          }
+        },
+        "ms-MY": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apl ini memerlukan kebenaran untuk menyimpan video yang dieksport."
+          }
+        },
+        "my-MM": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ထုတ်ယူထားသော ဗီဒီယိုများကို သိမ်းဆည်းရန် ဤအက်ပ်သည် ခွင့်ပြုချက် လိုအပ်ပါသည်။"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze app heeft toestemming nodig om geëxporteerde video's op te slaan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta aplikacja potrzebuje pozwolenia na zapisywanie wyeksportowanych filmów."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este aplicativo precisa de permissão para salvar vídeos exportados."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Această aplicație are nevoie de permisiunea pentru a salva videoclipurile exportate."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этому приложению требуется разрешение на сохранение экспортированных видео."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den här appen behöver tillstånd för att spara exporterade videor."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "แอปนี้ต้องได้รับอนุญาตจึงจะสามารถบันทึกวิดีโอที่ส่งออกได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu uygulamanın, dışa aktarılan videoları kaydetmek için izne ihtiyacı var."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цій програмі потрібен дозвіл, щоб зберігати експортовані відео."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اس ایپ کو برآمد شدہ ویڈیوز کو محفوظ کرنے کے لیے اجازت درکار ہے۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ứng dụng này cần có quyền để lưu video đã xuất."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此應用程式需要保存導出影片的權限。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "قد يصل هذا التطبيق إلى الصوت لاختيار الموسيقى."
+          }
+        },
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tato aplikace má přístup ke zvuku pro výběr hudby."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App kann zur Musikauswahl auf Audio zugreifen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Αυτή η εφαρμογή μπορεί να έχει πρόσβαση στον ήχο για επιλογή μουσικής."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app may access audio for music selection."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta aplicación puede acceder al audio para seleccionar música."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tämä sovellus voi käyttää ääntä musiikin valinnassa."
+          }
+        },
+        "fil": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maaaring ma-access ng app na ito ang audio para sa pagpili ng musika."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette application peut accéder à l'audio pour la sélection de musique."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפליקציה זו עשויה לגשת לאודיו לבחירת מוזיקה."
+          }
+        },
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ez az alkalmazás hozzáférhet a hanghoz a zene kiválasztásához."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplikasi ini dapat mengakses audio untuk pemilihan musik."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa app può accedere all'audio per la selezione della musica."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアプリは音楽選択のためにオーディオにアクセスする場合があります。"
+          }
+        },
+        "km": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "កម្មវិធីនេះអាចចូលប្រើសំឡេងសម្រាប់ការជ្រើសរើសតន្ត្រី។"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 앱은 음악 선택을 위해 오디오에 액세스할 수 있습니다."
+          }
+        },
+        "ms-MY": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apl ini boleh mengakses audio untuk pemilihan muzik."
+          }
+        },
+        "my-MM": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ဤအက်ပ်သည် တေးဂီတရွေးချယ်မှုအတွက် အသံကို အသုံးပြုနိုင်သည်။"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze app heeft mogelijk toegang tot audio voor muziekselectie."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta aplikacja może uzyskać dostęp do dźwięku w celu wyboru muzyki."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este aplicativo pode acessar áudio para seleção de músicas."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Această aplicație poate accesa sunetul pentru selecția muzicii."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это приложение может иметь доступ к аудио для выбора музыки."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den här appen kan komma åt ljud för musikval."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "แอปนี้อาจเข้าถึงเสียงเพื่อเลือกเพลง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu uygulama müzik seçimi için sese erişebilir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ця програма може отримати доступ до аудіо для вибору музики."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یہ ایپ موسیقی کے انتخاب کے لیے آڈیو تک رسائی حاصل کر سکتی ہے۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ứng dụng này có thể truy cập âm thanh để chọn nhạc."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該應用程式可以存取音訊以選擇音樂。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

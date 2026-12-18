@@ -903,7 +903,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       if (!mounted) return;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
-        SnackBar(content: AppText(tr('Could not save draft: {0}', [e]))),
+        SnackBar(content: const AppText('Could not save draft. Please try again.')),
       );
       setState(() => _savingVideoDraft = false);
     }
@@ -1565,7 +1565,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           _animPreviewReady = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: AppText(tr('Could not download {0}', [anim.name]))),
+          SnackBar(content: AppText('Could not download {0}', arguments: [tr(anim.name)])),
         );
         return;
       }
@@ -3541,7 +3541,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           final playheadX = constraints.maxWidth / 2;
           return Stack(
             children: [
-              Positioned.fill(child: _videoFilmstrip(rs, playheadX)),
+              Positioned.fill(
+                child: Directionality(
+                  // Scrubbing and the playhead use left-to-right media coordinates.
+                  textDirection: TextDirection.ltr,
+                  child: _videoFilmstrip(rs, playheadX),
+                ),
+              ),
               Positioned(
                 left: playheadX - 1,
                 top: 0,
@@ -3694,7 +3700,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         width: width,
         height: 36,
         child: Semantics(
-          label: 'Transition ${i + 1}',
+          label: tr('Transition {0}', [i + 1]),
           button: true,
           child: CutMarker(
             selected: _cuts[i].video != null,
@@ -4729,8 +4735,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   ),
                   padding: const EdgeInsets.only(left: 4, top: 3, right: 4),
                   alignment: Alignment.topLeft,
-                  child: AppText(
-                    tr('{0}s', [animDur.toStringAsFixed(1)]),
+                  child: AppText('{0}s', arguments: [animDur.toStringAsFixed(1)],
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     style: const TextStyle(
@@ -4758,8 +4763,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   ),
                   padding: const EdgeInsets.only(left: 4, top: 3, right: 4),
                   alignment: Alignment.topRight,
-                  child: AppText(
-                    tr('{0}s', [outDur.toStringAsFixed(1)]),
+                  child: AppText('{0}s', arguments: [outDur.toStringAsFixed(1)],
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     style: const TextStyle(
@@ -6532,8 +6536,7 @@ class _SelectedVideoClipState extends State<_SelectedVideoClip> {
                               gradient: AppColors.primaryGradient,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: AppText(
-                              tr('{0}s', [_timelineVisible.toStringAsFixed(1)]),
+                            child: AppText('{0}s', arguments: [_timelineVisible.toStringAsFixed(1)],
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,

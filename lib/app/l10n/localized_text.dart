@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+
 import 'app_localizations.dart';
 export 'app_localizations.dart';
 
 /// Translate interface copy at display time, keeping model IDs and saved data stable.
 /// Use ordinary Text for filenames, user-written overlays, and other user content.
 class AppText extends StatelessWidget {
-  const AppText(this.data, {
+  const AppText(
+    this.data, {
     super.key,
     this.arguments = const [],
     this.style,

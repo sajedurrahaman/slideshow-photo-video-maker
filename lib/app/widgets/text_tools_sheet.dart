@@ -117,9 +117,9 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
   void _commitTextIfNeeded() {
     final value = widget.controller.text.trim();
     if (value.isEmpty && _selected == null) return;
-    _ensureOverlay(text: value.isEmpty ? 'Photo Editor' : value);
+    _ensureOverlay(text: value.isEmpty ? tr('Photo Editor') : value);
     if (widget.controller.text.trim().isEmpty) {
-      widget.controller.text = 'Photo Editor';
+      widget.controller.text = tr('Photo Editor');
     }
   }
 
@@ -355,7 +355,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Text(
-                f.label,
+                f.family.isEmpty ? tr('Default') : f.label,
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

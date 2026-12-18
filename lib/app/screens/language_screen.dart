@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../core/theme/app_theme.dart';
 import '../l10n/localized_text.dart';
 
@@ -21,7 +22,9 @@ class _LanguageScreenState extends State<LanguageScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: AppText('Could not change language. Please try again.')),
+        const SnackBar(
+          content: AppText('Could not change language. Please try again.'),
+        ),
       );
     }
   }
@@ -32,13 +35,22 @@ class _LanguageScreenState extends State<LanguageScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const AppText('App language'),
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: AppText('App language'),
+        ),
         actions: [
           TextButton(
             onPressed: _saving ? null : _save,
             child: _saving
-                ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : const AppText('Done', style: TextStyle(color: AppColors.primary)),
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const AppText(
+                    'Done',
+                    style: TextStyle(color: Color(0xFF008E86)),
+                  ),
           ),
         ],
       ),
@@ -50,12 +62,19 @@ class _LanguageScreenState extends State<LanguageScreen> {
             final language = appLanguages[index];
             final selected = language.code == _selected;
             return ListTile(
-              contentPadding: const EdgeInsetsDirectional.symmetric(horizontal: 24, vertical: 12),
+              contentPadding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 24,
+                vertical: 12,
+              ),
               title: Text(language.name),
               selected: selected,
               selectedColor: AppColors.textDark,
-              trailing: selected ? const Icon(Icons.check, color: AppColors.primary) : null,
-              onTap: _saving ? null : () => setState(() => _selected = language.code),
+              trailing: selected
+                  ? const Icon(Icons.check, color: Color(0xFF008E86))
+                  : null,
+              onTap: _saving
+                  ? null
+                  : () => setState(() => _selected = language.code),
             );
           },
         ),

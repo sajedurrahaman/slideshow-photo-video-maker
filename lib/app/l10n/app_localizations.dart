@@ -42,7 +42,11 @@ const appLanguages = <AppLanguage>[
   AppLanguage('uk', 'Українська', Locale('uk')),
   AppLanguage('ur', 'اردو', Locale('ur')),
   AppLanguage('vi', 'Tiếng Việt', Locale('vi')),
-  AppLanguage('zh_Hant', '繁體中文', Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')),
+  AppLanguage(
+    'zh_Hant',
+    '繁體中文',
+    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+  ),
 ];
 
 /// Bundled translations: no network is used when changing language.
@@ -53,19 +57,32 @@ class AppLocaleController extends ChangeNotifier {
   String _code = 'en';
   Map<String, String> _messages = {};
   String get code => _code;
-  AppLanguage get language => appLanguages.firstWhere((item) => item.code == _code);
+  AppLanguage get language =>
+      appLanguages.firstWhere((item) => item.code == _code);
   Locale get locale => language.locale;
 
   Future<void> initialize() async {
-    final preferences = await SharedPreferences.getInstance();
-    final saved = preferences.getString(preferenceKey);
-    final code = appLanguages.any((item) => item.code == saved) ? saved! : 'en';
-    _messages = await _load(code);
-    _code = code;
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = preferences.getString(preferenceKey);
+      final code = appLanguages.any((item) => item.code == saved)
+          ? saved!
+          : 'en';
+      _messages = await _load(code);
+      _code = code;
+    } catch (error) {
+      // A corrupted preference or language file must not block app startup.
+      debugPrint('Unable to restore the app language: $error');
+      _code = 'en';
+      _messages = const {};
+    }
   }
 
   Future<Map<String, String>> _load(String code) async {
-    final json = await rootBundle.loadString('assets/l10n/$code.json');
+    final json = await rootBundle.loadString(
+      'assets/l10n/$code.json',
+      cache: false,
+    );
     return (jsonDecode(json) as Map<String, dynamic>).cast<String, String>();
   }
 
@@ -86,6 +103,7 @@ class AppLocaleController extends ChangeNotifier {
 
   String translate(String source, [List<Object?> arguments = const []]) {
     final template = _messages[source] ?? source;
+    if (arguments.isEmpty) return template;
     return template.replaceAllMapped(RegExp(r'\{(\d+)\}'), (match) {
       final index = int.parse(match[1]!);
       return index < arguments.length ? '${arguments[index] ?? ''}' : match[0]!;
@@ -106,15 +124,28 @@ class AppLocalizations {
   static const delegate = _AppLocalizationsDelegate();
 }
 
-class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
   const _AppLocalizationsDelegate();
   @override
-  bool isSupported(Locale locale) => appLanguages.any((item) => item.locale.languageCode == locale.languageCode);
+  bool isSupported(Locale locale) => appLanguages.any(
+    (item) => item.locale.languageCode == locale.languageCode,
+  );
   @override
-  Future<AppLocalizations> load(Locale locale) => SynchronousFuture(AppLocalizations(locale));
+  Future<AppLocalizations> load(Locale locale) =>
+      SynchronousFuture(AppLocalizations(locale));
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
 
 String mediaCount(int count, {required bool video}) =>
     tr(video ? 'Videos: {0}' : 'Photos: {0}', [count]);
+
+String draftTimestamp(BuildContext context, DateTime date) {
+  final material = MaterialLocalizations.of(context);
+  final time = material.formatTimeOfDay(
+    TimeOfDay.fromDateTime(date),
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  );
+  return '${material.formatCompactDate(date)} $time';
+}

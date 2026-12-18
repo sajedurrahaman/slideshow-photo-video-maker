@@ -108,10 +108,10 @@ class _SkipNowUpgraderMessages extends UpgraderMessages {
   String get title => tr('Update available');
 
   @override
-  String get body => tr('A new version is available. Update to continue.');
+  String get body => tr('A new version is available.');
 
   @override
-  String get prompt => '';
+  String get prompt => tr('Would you like to update now?');
 
   @override
   String get releaseNotes => tr('Release notes');

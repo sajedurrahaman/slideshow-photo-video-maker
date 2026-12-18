@@ -290,7 +290,11 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
     final search = query?.trim().toLowerCase();
     final items = search != null
         ? all
-              .where((v) => widget.labelOf(v).toLowerCase().contains(search))
+              .where((v) {
+                final label = widget.labelOf(v);
+                return label.toLowerCase().contains(search) ||
+                    tr(label).toLowerCase().contains(search);
+              })
               .toList()
         : widget.collections[category] ??
               all.where((v) => favorites.contains(widget.idOf(v))).toList();

@@ -511,7 +511,7 @@ class _EditorScreenState extends State<EditorScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: AppText(tr('Preview failed: {0}', [e]))));
+          .showSnackBar(SnackBar(content: const AppText('Could not load the preview. Please try again.')));
     }
   }
 
@@ -734,7 +734,7 @@ class _EditorScreenState extends State<EditorScreen>
       if (!mounted) return;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
-        SnackBar(content: AppText(tr('Could not save draft: {0}', [e]))),
+        SnackBar(content: const AppText('Could not save draft. Please try again.')),
       );
       setState(() => _savingDraft = false);
     }
@@ -878,7 +878,11 @@ class _EditorScreenState extends State<EditorScreen>
                     ),
                   ),
                   Expanded(
-                    child: timelineContent ?? _photoStrip(project, playheadX),
+                    child: timelineContent ?? Directionality(
+                      // Timeline positions are measured from the left in seconds.
+                      textDirection: TextDirection.ltr,
+                      child: _photoStrip(project, playheadX),
+                    ),
                   ),
                 ],
               ),
@@ -2263,8 +2267,7 @@ class _EditorScreenState extends State<EditorScreen>
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
-              AppText(
-                tr('{0}s', [duration.toStringAsFixed(1)]),
+              AppText('{0}s', arguments: [duration.toStringAsFixed(1)],
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -3413,8 +3416,7 @@ class _EditorScreenState extends State<EditorScreen>
                                                 : null,
                                           ),
                                           const SizedBox(height: 12),
-                                          AppText(
-                                            tr('Exporting {0}%', [(project.processProgress * 100).toInt()]),
+                                          AppText('Exporting {0}%', arguments: [(project.processProgress * 100).toInt()],
                                             style: const TextStyle(
                                               color: Colors.white,
                                             ),
@@ -4008,7 +4010,7 @@ class _EditorScreenState extends State<EditorScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: AppText(tr('Could not load {0}: {1}', [anim.name, e]))),
+        SnackBar(content: AppText('Could not load {0}. Please try again.', arguments: [tr(anim.name)])),
       );
     }
   }
@@ -4429,7 +4431,7 @@ class _MusicEditSheetState extends State<_MusicEditSheet> {
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.close, size: 20),
                 ),
-                Expanded(child: SheetTitle(music.title)),
+                Expanded(child: SheetTitle(music.title, translate: false)),
                 Padding(
                   padding: const EdgeInsets.only(right: 16, top: 4, bottom: 4),
                   child: TealPillButton(label: 'Save', onPressed: _commit),
@@ -4842,8 +4844,7 @@ class _SelectedPhotoClipState extends State<_SelectedPhotoClip> {
                               gradient: AppColors.primaryGradient,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: AppText(
-                              tr('{0}s', [_duration.toStringAsFixed(1)]),
+                            child: AppText('{0}s', arguments: [_duration.toStringAsFixed(1)],
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
@@ -6126,7 +6127,7 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
                 if (index == 0) {
                   if (isLocal) {
                     return _MusicThumbTile(
-                      title: 'Import',
+                      title: tr('Import'),
                       selected: false,
                       onTap: widget.onPickLocal,
                       child: SizedBox(
@@ -6144,7 +6145,7 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
                   }
                   final isSel = selected == null;
                   return _MusicThumbTile(
-                    title: 'None',
+                    title: tr('None'),
                     selected: isSel,
                     onTap: () async {
                       await _stopPreview();
@@ -6274,7 +6275,7 @@ class _MusicThumbTile extends StatelessWidget {
             const SizedBox(height: 6),
             selected
                 ? PrimaryGradientMask(
-                    child: AppText(
+                    child: Text(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -6285,7 +6286,7 @@ class _MusicThumbTile extends StatelessWidget {
                       ),
                     ),
                   )
-                : AppText(
+                : Text(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -6440,7 +6441,7 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
         widget.onPreviewLoading(false);
         setState(() => _downloadingId = null);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: AppText(tr('Could not download {0}', [effect.name]))),
+          SnackBar(content: AppText('Could not download {0}', arguments: [tr(effect.name)])),
         );
         return;
       }
@@ -6657,7 +6658,7 @@ class _FramePanel extends StatelessWidget {
         return _frameTile(
           context: context,
           selected: selected,
-          label: 'Frame_$n',
+          label: tr('Frame {0}', [n]),
           onTap: () => onSelect(frame.assetPath),
           child: Padding(
             padding: const EdgeInsets.all(3),
@@ -6960,7 +6961,7 @@ class _TitleCardPanelState extends State<_TitleCardPanel> {
   @override
   void initState() {
     super.initState();
-    _title = TextEditingController(text: widget.card?.title ?? 'My Slideshow');
+    _title = TextEditingController(text: widget.card?.title ?? tr('My Slideshow'));
     _subtitle = TextEditingController(text: widget.card?.subtitle ?? '');
   }
 
@@ -6999,7 +7000,7 @@ class _TitleCardPanelState extends State<_TitleCardPanel> {
           Row(
             children: [
               PrimaryGradientButton(
-                label: 'Apply ${widget.label}',
+                label: tr('Apply {0}', [tr(widget.label)]),
                 height: 40,
                 borderRadius: 8,
                 fontSize: 14,
@@ -7007,7 +7008,7 @@ class _TitleCardPanelState extends State<_TitleCardPanel> {
                   widget.onChanged(
                     TitleCard(
                       title: _title.text.trim().isEmpty
-                          ? widget.label
+                          ? tr(widget.label)
                           : _title.text.trim(),
                       subtitle: _subtitle.text.trim(),
                     ),

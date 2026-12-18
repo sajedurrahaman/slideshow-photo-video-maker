@@ -140,7 +140,9 @@ class EditorToolIcon extends StatelessWidget {
 
 /// Centered sheet title: textDark with a short underline.
 class SheetTitle extends StatelessWidget {
-  const SheetTitle(this.text, {super.key});
+  const SheetTitle(this.text, {super.key, this.translate = true});
+
+  final bool translate;
 
   final String text;
 
@@ -150,8 +152,10 @@ class SheetTitle extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppText(
-          text,
+        Text(
+          translate ? tr(text) : text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w600,

@@ -83,19 +83,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 title: 'Language',
                 titleColor: titleColor,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.max,
-
-                  children: [
-                    Text(
-                      AppLocaleController.instance.language.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: TextStyle(color: titleColor, fontSize: rs.sp(13)),
-                    ),
-                    Icon(Icons.chevron_right, color: titleColor, size: 26),
-                  ],
+                trailing: Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          AppLocaleController.instance.language.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                            color: titleColor,
+                            fontSize: rs.sp(13),
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, color: titleColor, size: 26),
+                    ],
+                  ),
                 ),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -245,8 +251,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
-      child: SizedBox(
-        height: rs.h(72),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: rs.h(72)),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: rs.w(22)),
           child: Row(

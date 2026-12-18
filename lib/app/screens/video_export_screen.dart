@@ -149,7 +149,8 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
       if (!mounted) return;
       setState(() {
         _exporting = false;
-        _error = e.toString().replaceFirst('Exception: ', '');
+        debugPrint('Export failed: $e');
+        _error = 'Could not export. Please try again.';
         _status = null;
       });
     }

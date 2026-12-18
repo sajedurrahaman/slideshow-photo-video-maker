@@ -91,7 +91,7 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                     ),
                     const SizedBox(height: 20),
-                    const _BrandTitle(cyan: _brandCyan),
+                    const FittedBox(fit: BoxFit.scaleDown, child: _BrandTitle(cyan: _brandCyan)),
                     const AppText(
                       'Turn Your Photos into Amazing Videos',
                       textAlign: TextAlign.center,
@@ -124,6 +124,7 @@ class _BrandTitle extends StatelessWidget {
     final rs = AppResponsive.of(context);
     final titleSize = rs.sp(34);
     return Row(
+      textDirection: TextDirection.ltr,
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(width: rs.w(28), height: rs.h(2), color: cyan),

@@ -8,9 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../firebase_options.dart';
+import '../l10n/app_localizations.dart';
 
 const _fcmChannelId = 'high_importance_channel';
-const _fcmChannelName = 'Push notifications';
+String get _fcmChannelName => tr('Push notifications');
 
 /// Background FCM handler — must be a top-level function.
 @pragma('vm:entry-point')
@@ -89,10 +90,10 @@ class FirebaseBootstrap {
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
     await androidPlugin?.createNotificationChannel(
-      const AndroidNotificationChannel(
+      AndroidNotificationChannel(
         _fcmChannelId,
         _fcmChannelName,
-        description: 'Slideshow Maker alerts',
+        description: tr('Slideshow Maker alerts'),
         importance: Importance.high,
       ),
     );
@@ -111,16 +112,16 @@ class FirebaseBootstrap {
       id: notification.hashCode ^ message.messageId.hashCode,
       title: title ?? 'Slideshow Maker',
       body: body ?? '',
-      notificationDetails: const NotificationDetails(
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _fcmChannelId,
           _fcmChannelName,
-          channelDescription: 'Slideshow Maker alerts',
+          channelDescription: tr('Slideshow Maker alerts'),
           importance: Importance.high,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
         ),
-        iOS: DarwinNotificationDetails(
+        iOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
           presentSound: true,

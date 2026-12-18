@@ -186,7 +186,8 @@ class _ExportScreenState extends State<ExportScreen> {
       if (!mounted) return;
       setState(() {
         _exporting = false;
-        _error = e.toString();
+        debugPrint('Export failed: $e');
+        _error = 'Could not export. Please try again.';
         _status = null;
       });
     }

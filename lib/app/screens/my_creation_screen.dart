@@ -198,8 +198,8 @@ class _MyCreationScreenState extends State<MyCreationScreen> {
                                                 fontSize: 12,
                                               ),
                                             ),
-                                            AppText(
-                                              '${modified.day}/${modified.month}/${modified.year}',
+                                            Text(
+                                              MaterialLocalizations.of(context).formatCompactDate(modified),
                                               style: const TextStyle(
                                                 fontSize: 11,
                                                 color: AppColors.textMuted,

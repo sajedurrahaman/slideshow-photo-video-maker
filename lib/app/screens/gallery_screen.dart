@@ -295,7 +295,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: AppText(tr('Could not open editor: {0}', [e]))));
+          .showSnackBar(SnackBar(content: const AppText('Could not open editor. Please try again.')));
     } finally {
       if (mounted) setState(() => _continuing = false);
     }

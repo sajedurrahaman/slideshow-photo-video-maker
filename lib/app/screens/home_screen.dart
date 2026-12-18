@@ -1,4 +1,5 @@
 import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -7,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../ads/bottom_banner_ad.dart';
@@ -71,8 +71,15 @@ class _HomeScreenState extends State<HomeScreen> {
         context.push('/video-editor', extra: state);
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: AppText(tr('Could not open draft: {0}', [e]))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: AppText(
+              e is StateError && e.message == 'Draft not found'
+                  ? 'Draft not found'
+                  : 'Could not open draft. Please try again.',
+            ),
+          ),
+        );
       }
       return;
     }
@@ -83,8 +90,15 @@ class _HomeScreenState extends State<HomeScreen> {
       context.push('/editor');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: AppText(tr('Could not open draft: {0}', [e]))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: AppText(
+            e is StateError && e.message == 'Draft not found'
+                ? 'Draft not found'
+                : 'Could not open draft. Please try again.',
+          ),
+        ),
+      );
     }
   }
 
@@ -116,8 +130,9 @@ class _HomeScreenState extends State<HomeScreen> {
       context.push('/music');
       return;
     }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: AppText(tr('{0} — coming soon', [tr(label)]))));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: AppText('{0} — coming soon', arguments: [tr(label)])),
+    );
   }
 
   @override
@@ -224,7 +239,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Expanded(
                                       child: _HomeCtaButton(
                                         label: 'Slideshow',
-                                        colors: const [Color(0xFFFFD547), Color(0xFFFF4B00)],
+                                        colors: const [
+                                          Color(0xFFFFD547),
+                                          Color(0xFFFF4B00),
+                                        ],
                                         iconAsset:
                                             'assets/images/slideshow.png',
                                         onTap: () => context.push('/gallery'),
@@ -234,7 +252,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                     Expanded(
                                       child: _HomeCtaButton(
                                         label: 'Video',
-                                        colors: const [Color(0xFFFF8DEB), Color(0xFFF000E5)],
+                                        colors: const [
+                                          Color(0xFFFF8DEB),
+                                          Color(0xFFF000E5),
+                                        ],
                                         iconAsset: 'assets/images/studio.png',
                                         iconWidth: rs.w(78),
                                         iconTop: -rs.h(30),
@@ -258,12 +279,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ),
                                     ),
                                     SizedBox(width: rs.w(8)),
-                                    AppText(
-                                      'Quick Tools',
-                                      style: TextStyle(
-                                        fontSize: rs.sp(18),
-                                        fontWeight: FontWeight.w800,
-                                        color: const Color(0xFF1A237E),
+                                    Flexible(
+                                      child: AppText(
+                                        'Quick Tools',
+                                        style: TextStyle(
+                                          fontSize: rs.sp(18),
+                                          fontWeight: FontWeight.w800,
+                                          color: const Color(0xFF1A237E),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -294,29 +317,37 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               SizedBox(width: rs.w(8)),
-                              AppText(
-                                'Drafts',
-                                style: TextStyle(
-                                  fontSize: rs.sp(18),
-                                  fontWeight: FontWeight.w800,
-                                  color: const Color(0xFF1A237E),
+                              Expanded(
+                                child: AppText(
+                                  'Drafts',
+                                  style: TextStyle(
+                                    fontSize: rs.sp(18),
+                                    fontWeight: FontWeight.w800,
+                                    color: const Color(0xFF1A237E),
+                                  ),
                                 ),
                               ),
-                              const Spacer(),
-                              TextButton(
-                                onPressed: () => context.push('/drafts'),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFF1A237E),
-                                  padding: EdgeInsets.zero,
-                                  minimumSize: Size(0, rs.h(32)),
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: AppText(
-                                  'View All >',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: rs.sp(13),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: TextButton(
+                                    onPressed: () => context.push('/drafts'),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: const Color(0xFF1A237E),
+                                      padding: EdgeInsets.zero,
+                                      minimumSize: Size(0, rs.h(32)),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    child: AppText(
+                                      'View All >',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: rs.sp(13),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -442,9 +473,14 @@ class _HomeCtaButton extends StatelessWidget {
                   alignment: AlignmentDirectional.centerStart,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: AppText(label, style: TextStyle(
-                      fontSize: rs.sp(21), fontWeight: FontWeight.w700, color: Colors.white,
-                    )),
+                    child: AppText(
+                      label,
+                      style: TextStyle(
+                        fontSize: rs.sp(21),
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -478,6 +514,7 @@ class _HomeCardAccentPainter extends CustomPainter {
       ..close();
     canvas.drawPath(wave, paint);
   }
+
   @override
   bool shouldRepaint(covariant _HomeCardAccentPainter oldDelegate) => false;
 }
@@ -589,15 +626,19 @@ class _QuickToolTile extends StatelessWidget {
                     height: rs.r(70),
                   ),
                 ),
-                AppText(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: rs.sp(11),
-                    fontWeight: FontWeight.w700,
-                    height: 1.1,
-                    color: const Color(0xFF1A237E),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AppText(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: rs.sp(11),
+                        fontWeight: FontWeight.w700,
+                        height: 1.1,
+                        color: const Color(0xFF1A237E),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -631,7 +672,7 @@ class _DraftTile extends StatelessWidget {
   Widget build(BuildContext context) {
     AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
-    final stamp = DateFormat.yMd(AppLocaleController.instance.locale.toString()).add_Hm().format(draft.updatedAt);
+    final stamp = draftTimestamp(context, draft.updatedAt);
     final thumb = draft.thumbPath;
     final thumbSize = rs.r(64);
 
@@ -682,7 +723,8 @@ class _DraftTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   AppText(
-                    tr('Last update {0}', [stamp]),
+                    'Last update {0}',
+                    arguments: [stamp],
                     style: const TextStyle(
                       fontSize: 11,
                       color: Color(0xFF9E9E9E),

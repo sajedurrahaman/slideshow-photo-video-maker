@@ -267,7 +267,7 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
                   if (index == 0) {
                     if (isLocal) {
                       return _MusicThumbTile(
-                        title: 'Import',
+                        title: tr('Import'),
                         selected: false,
                         onTap: widget.onImportLocal,
                         child: SizedBox(
@@ -285,7 +285,7 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
                     }
                     final noneSel = selected == null;
                     return _MusicThumbTile(
-                      title: 'None',
+                      title: tr('None'),
                       selected: noneSel,
                       onTap: () async {
                         await _stopPreview();
@@ -395,7 +395,7 @@ class _EditorEffectsPickerSheetState extends State<EditorEffectsPickerSheet> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: AppText(tr('Could not download {0}', [effect.name]))),
+        SnackBar(content: AppText('Could not download {0}', arguments: [tr(effect.name)])),
       );
     } finally {
       if (mounted) setState(() => _downloadingId = null);
@@ -541,7 +541,7 @@ class _MusicThumbTile extends StatelessWidget {
             const SizedBox(height: 6),
             selected
                 ? PrimaryGradientMask(
-                    child: AppText(
+                    child: Text(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -552,7 +552,7 @@ class _MusicThumbTile extends StatelessWidget {
                       ),
                     ),
                   )
-                : AppText(
+                : Text(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

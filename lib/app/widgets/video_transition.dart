@@ -1,4 +1,5 @@
 import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -187,7 +188,10 @@ class _TransitionSheetState extends State<TransitionSheet> {
       if (mounted && request == _request) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: AppText(tr('Could not prepare {0}. Try again.', [effect?.name])),
+            content: AppText(
+              'Could not prepare {0}. Try again.',
+              arguments: [tr(effect?.name ?? 'Transition')],
+            ),
           ),
         );
       }
@@ -219,12 +223,16 @@ class _TransitionSheetState extends State<TransitionSheet> {
                   onPressed: widget.onClose,
                   icon: const Icon(Icons.close),
                 ),
-                SizedBox(width: 10),
-                const SheetTitle('Transition'),
-                Padding(
-                  padding: const EdgeInsets.only(left: 30),
+                const Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SheetTitle('Transition'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
                   child: Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerEnd,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -286,7 +294,7 @@ class _TransitionSheetState extends State<TransitionSheet> {
             child: Row(
               children: [
                 const SizedBox(width: 16),
-                const AppText('0.5s'),
+                const AppText('{0}s', arguments: ['0.5']),
                 Expanded(
                   child: Slider(
                     min: math.min(cutTransitionMinSeconds, widget.maxSeconds),
@@ -317,7 +325,10 @@ class _TransitionSheetState extends State<TransitionSheet> {
                 ),
                 SizedBox(
                   width: 48,
-                  child: AppText(tr('{0}s', [value.seconds.toStringAsFixed(1)])),
+                  child: AppText(
+                    '{0}s',
+                    arguments: [value.seconds.toStringAsFixed(1)],
+                  ),
                 ),
               ],
             ),

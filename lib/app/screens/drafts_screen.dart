@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../core/responsive/app_responsive.dart';
@@ -60,7 +59,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: AppText(tr('Could not open draft: {0}', [e]))));
+            .showSnackBar(SnackBar(content: AppText(e is StateError && e.message == 'Draft not found' ? 'Draft not found' : 'Could not open draft. Please try again.')));
       }
       return;
     }
@@ -72,7 +71,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: AppText(tr('Could not open draft: {0}', [e]))));
+          .showSnackBar(SnackBar(content: AppText(e is StateError && e.message == 'Draft not found' ? 'Draft not found' : 'Could not open draft. Please try again.')));
     }
   }
 
@@ -155,8 +154,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
                       const Divider(height: 1, color: Color(0xFFEEEEEE)),
                   itemBuilder: (context, index) {
                     final draft = _drafts[index];
-                    final stamp = DateFormat.yMd(AppLocaleController.instance.locale.toString()).add_Hm()
-                        .format(draft.updatedAt);
+                    final stamp = draftTimestamp(context, draft.updatedAt);
                     final thumb = draft.thumbPath;
                     return ListTile(
                       contentPadding: EdgeInsets.fromLTRB(
