@@ -449,6 +449,15 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   bool _savingVideoDraft = false;
 
   final _stripController = ScrollController();
+  final _filmstripViewportKey = GlobalKey();
+  Timer? _reorderAutoScrollTimer;
+  double? _reorderDragGlobalX;
+  final Map<int, Offset> _timelinePointers = {};
+  double _timelineZoom = 1;
+  double _pinchStartDistance = 0;
+  double _pinchStartZoom = 1;
+  double _pinchAnchorSec = 0;
+  bool _timelinePinching = false;
   bool _syncingStrip = false;
   bool _userScrubbing = false;
   Timer? _scrubTimer;
@@ -499,7 +508,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     if (hold != null && !hold.isCompleted) hold.complete();
   }
 
-  double get _pixelsPerSecond => AppResponsive.of(context).w(44);
+  double get _pixelsPerSecond => AppResponsive.of(context).w(44) * _timelineZoom;
   double get _thumbH => AppResponsive.of(context).h(60);
   double get _plusW => AppResponsive.of(context).w(52);
   double get _stripPadLeft => AppResponsive.of(context).w(16);
@@ -904,6 +913,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   void dispose() {
     _releaseEditorFfmpeg();
     _scrubTimer?.cancel();
+    _stopReorderAutoScroll();
     _stripController.removeListener(_onStripScroll);
     _stripController.dispose();
     _textFieldController.dispose();
@@ -1705,6 +1715,119 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     // Ignore programmatic jumps while video is driving the strip.
     if (_syncingStrip || _stripController.positions.length != 1) return;
     _scheduleTimelineScrub(_stripController.offset);
+  }
+
+  void _startReorderAutoScroll() {
+    _reorderAutoScrollTimer?.cancel();
+    _reorderAutoScrollTimer = Timer.periodic(
+      const Duration(milliseconds: 30),
+      (_) {
+        final globalX = _reorderDragGlobalX;
+        if (!mounted || globalX == null ||
+            _stripController.positions.length != 1) {
+          return;
+        }
+        final renderObject = _filmstripViewportKey.currentContext
+            ?.findRenderObject();
+        if (renderObject is! RenderBox) return;
+
+        final left = renderObject.localToGlobal(Offset.zero).dx;
+        final x = globalX - left;
+        final width = renderObject.size.width;
+        final edge = AppResponsive.of(context).w(56);
+        var direction = 0.0;
+        var proximity = 0.0;
+        if (x < edge) {
+          direction = -1;
+          proximity = ((edge - x) / edge).clamp(0.0, 1.0);
+        } else if (x > width - edge) {
+          direction = 1;
+          proximity = ((x - (width - edge)) / edge).clamp(0.0, 1.0);
+        }
+        if (direction == 0) return;
+
+        final delta = direction * (2 + proximity * 10);
+        final position = _stripController.position;
+        final next = (position.pixels + delta)
+            .clamp(0.0, position.maxScrollExtent)
+            .toDouble();
+        if ((next - position.pixels).abs() < 0.5) return;
+        _syncingStrip = true;
+        _stripController.jumpTo(next);
+        _syncingStrip = false;
+      },
+    );
+  }
+
+  void _stopReorderAutoScroll() {
+    _reorderAutoScrollTimer?.cancel();
+    _reorderAutoScrollTimer = null;
+    _reorderDragGlobalX = null;
+  }
+
+  double _timelinePointerDistance() {
+    if (_timelinePointers.length < 2) return 0;
+    final points = _timelinePointers.values.take(2).toList();
+    return (points[0] - points[1]).distance;
+  }
+
+  double _timelinePointerCenterX() {
+    if (_timelinePointers.length < 2) return 0;
+    final points = _timelinePointers.values.take(2).toList();
+    return (points[0].dx + points[1].dx) / 2;
+  }
+
+  void _onTimelinePointerDown(PointerDownEvent event, double playheadX) {
+    _timelinePointers[event.pointer] = event.localPosition;
+    if (_timelinePointers.length != 2) return;
+    if (_playing || (_controller?.value.isPlaying ?? false)) {
+      unawaited(_controller?.pause());
+      _playing = false;
+    }
+    _pinchStartDistance = _timelinePointerDistance();
+    _pinchStartZoom = _timelineZoom;
+    _pinchAnchorSec =
+        ((_stripController.hasClients ? _stripController.offset : 0) +
+            _timelinePointerCenterX() -
+            playheadX) /
+        _pixelsPerSecond;
+    setState(() => _timelinePinching = true);
+  }
+
+  void _onTimelinePointerMove(PointerMoveEvent event, double playheadX) {
+    if (!_timelinePointers.containsKey(event.pointer)) return;
+    _timelinePointers[event.pointer] = event.localPosition;
+    if (!_timelinePinching || _pinchStartDistance <= 0) return;
+    final zoom = (_pinchStartZoom *
+            _timelinePointerDistance() /
+            _pinchStartDistance)
+        .clamp(0.35, 4.0)
+        .toDouble();
+    setState(() => _timelineZoom = zoom);
+    final focalX = _timelinePointerCenterX();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _stripController.positions.length != 1 ||
+          !_timelinePinching) {
+        return;
+      }
+      final target = (_pinchAnchorSec * _pixelsPerSecond - focalX + playheadX)
+          .clamp(0.0, _stripController.position.maxScrollExtent)
+          .toDouble();
+      if ((_stripController.offset - target).abs() > 0.5) {
+        _stripController.jumpTo(target);
+      }
+    });
+  }
+
+  void _onTimelinePointerUp(PointerEvent event) {
+    _timelinePointers.remove(event.pointer);
+    if (_timelinePinching && _timelinePointers.length < 2) {
+      setState(() {
+        _timelinePinching = false;
+        _pinchStartDistance = 0;
+      });
+    }
   }
 
   void _scheduleTimelineScrub(double offset) {
@@ -3823,7 +3946,12 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               : (hasEffect ? effectLaneH : musicLaneH) + rs.h(4));
     const handleW = _SelectedVideoClip.handleW;
 
-    return GestureDetector(
+    return Listener(
+      onPointerDown: (event) => _onTimelinePointerDown(event, playheadX),
+      onPointerMove: (event) => _onTimelinePointerMove(event, playheadX),
+      onPointerUp: _onTimelinePointerUp,
+      onPointerCancel: _onTimelinePointerUp,
+      child: GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () {
         if (_selectedClipIndex != null) _clearClipSelection();
@@ -3832,10 +3960,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         children: [
           Positioned.fill(
             child: ListView(
+              key: _filmstripViewportKey,
               controller: _stripController,
               scrollDirection: Axis.horizontal,
               physics:
-                  (_trimDragging || _musicTrimDragging || _effectTrimDragging)
+                  (_trimDragging ||
+                      _musicTrimDragging ||
+                      _effectTrimDragging ||
+                      _timelinePinching)
                   ? const NeverScrollableScrollPhysics()
                   : const BouncingScrollPhysics(),
               padding: EdgeInsets.fromLTRB(leftPad, 0, playheadX, 0),
@@ -4058,6 +4190,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               ),
             ),
         ],
+      ),
       ),
     );
   }
@@ -4669,6 +4802,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           data: index,
           maxSimultaneousDrags: _clips.length > 1 ? 1 : 0,
           delay: const Duration(milliseconds: 250),
+          onDragStarted: _startReorderAutoScroll,
+          onDragUpdate: (details) {
+            _reorderDragGlobalX = details.globalPosition.dx;
+          },
+          onDragEnd: (_) => _stopReorderAutoScroll(),
           feedback: Material(
             color: Colors.transparent,
             child: SizedBox(
@@ -7098,8 +7236,6 @@ class _TimelineRulerPainter extends CustomPainter {
   final double pixelsPerSecond;
   final TextStyle labelStyle;
 
-  static const _labelEvery = 2.0;
-
   @override
   void paint(Canvas canvas, Size size) {
     final textPainter = TextPainter(
@@ -7110,11 +7246,18 @@ class _TimelineRulerPainter extends CustomPainter {
       ..color = AppColors.textMuted.withValues(alpha: 0.55)
       ..strokeWidth = 1;
 
+    final labelEvery = pixelsPerSecond >= 80
+        ? 1
+        : pixelsPerSecond >= 30
+        ? 2
+        : pixelsPerSecond >= 15
+        ? 5
+        : 10;
     final end = totalSec.ceil();
     for (var t = 0; t <= end; t++) {
       final x = t * pixelsPerSecond;
       if (x > size.width + 1) break;
-      final isMajor = t % _labelEvery == 0;
+      final isMajor = t % labelEvery == 0;
       final h = isMajor ? size.height * 0.55 : size.height * 0.28;
       canvas.drawLine(
         Offset(x, size.height - h),

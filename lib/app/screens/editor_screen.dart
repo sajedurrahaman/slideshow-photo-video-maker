@@ -98,6 +98,8 @@ class _EditorScreenState extends State<EditorScreen>
   bool _photoDurationDragging = false;
   bool _photoReordering = false;
   double _reorderDragDx = 0;
+  Timer? _photoReorderAutoScrollTimer;
+  double? _photoReorderGlobalX;
   double? _livePhotoDurationSec;
   bool _musicToolsOpen = false;
   bool _musicVolumeOpen = false;
@@ -137,6 +139,12 @@ class _EditorScreenState extends State<EditorScreen>
   /// Keeps the photo ListView Element across panel branch switches so the
   /// ScrollController is never attached to two scroll views at once.
   final _photoStripListKey = GlobalKey();
+  final Map<int, Offset> _timelinePointers = {};
+  double _timelineZoom = 1;
+  double _pinchStartDistance = 0;
+  double _pinchStartZoom = 1;
+  double _pinchAnchorSec = 0;
+  bool _timelinePinching = false;
 
   AppResponsive get _rs => AppResponsive.of(context);
 
@@ -155,7 +163,7 @@ class _EditorScreenState extends State<EditorScreen>
   /// Effect lane sits this far above the strip bottom edge.
   double get _effectBottomPad => _rs.h(5);
   double get _plusW => _rs.w(52);
-  double get _pixelsPerSecond => _rs.w(44);
+  double get _pixelsPerSecond => _rs.w(44) * _timelineZoom;
   double get _thumbH => _rs.h(60);
   double get _transitionMarkerSize => _rs.r(22);
   double get _stripPadLeft => _rs.w(16);
@@ -237,6 +245,63 @@ class _EditorScreenState extends State<EditorScreen>
 
   bool get _stripReady => _stripController.positions.length == 1;
 
+  double _pointerDistance() {
+    if (_timelinePointers.length < 2) return 0;
+    final points = _timelinePointers.values.take(2).toList();
+    return (points[0] - points[1]).distance;
+  }
+
+  double _pointerCenterX() {
+    if (_timelinePointers.length < 2) return 0;
+    final points = _timelinePointers.values.take(2).toList();
+    return (points[0].dx + points[1].dx) / 2;
+  }
+
+  void _onTimelinePointerDown(
+    PointerDownEvent event,
+    SlideshowProject project,
+    double playheadX,
+  ) {
+    _timelinePointers[event.pointer] = event.localPosition;
+    if (_timelinePointers.length != 2) return;
+    if (project.isPreviewPlaying) project.stopPreviewPlayback();
+    _pinchStartDistance = _pointerDistance();
+    _pinchStartZoom = _timelineZoom;
+    _pinchAnchorSec = (_stripOffset + _pointerCenterX() - playheadX) /
+        _pixelsPerSecond;
+    setState(() => _timelinePinching = true);
+  }
+
+  void _onTimelinePointerMove(PointerMoveEvent event, double playheadX) {
+    if (!_timelinePointers.containsKey(event.pointer)) return;
+    _timelinePointers[event.pointer] = event.localPosition;
+    if (!_timelinePinching || _pinchStartDistance <= 0) return;
+    final zoom = (_pinchStartZoom * _pointerDistance() / _pinchStartDistance)
+        .clamp(0.35, 4.0)
+        .toDouble();
+    setState(() => _timelineZoom = zoom);
+    final focalX = _pointerCenterX();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_stripReady || !_timelinePinching) return;
+      final target = (_pinchAnchorSec * _pixelsPerSecond - focalX + playheadX)
+          .clamp(0.0, _stripController.position.maxScrollExtent)
+          .toDouble();
+      if ((_stripOffset - target).abs() > 0.5) {
+        _stripController.jumpTo(target);
+      }
+    });
+  }
+
+  void _onTimelinePointerUp(PointerEvent event) {
+    _timelinePointers.remove(event.pointer);
+    if (_timelinePinching && _timelinePointers.length < 2) {
+      setState(() {
+        _timelinePinching = false;
+        _pinchStartDistance = 0;
+      });
+    }
+  }
+
   void _onStripScroll() {
     if (_syncingStrip || !_stripReady || !mounted) return;
     final project = _listenedProject;
@@ -271,12 +336,72 @@ class _EditorScreenState extends State<EditorScreen>
     _userScrubbing = false;
   }
 
+  void _startPhotoReorderAutoScroll(SlideshowProject project) {
+    _photoReorderAutoScrollTimer?.cancel();
+    _photoReorderAutoScrollTimer = Timer.periodic(
+      const Duration(milliseconds: 30),
+      (_) {
+        final globalX = _photoReorderGlobalX;
+        if (!mounted ||
+            !_photoReordering ||
+            globalX == null ||
+            !_stripReady) {
+          return;
+        }
+        final renderObject = _photoStripListKey.currentContext
+            ?.findRenderObject();
+        if (renderObject is! RenderBox) return;
+
+        final x = globalX - renderObject.localToGlobal(Offset.zero).dx;
+        final width = renderObject.size.width;
+        final edge = _rs.w(56);
+        var direction = 0.0;
+        var proximity = 0.0;
+        if (x < edge) {
+          direction = -1;
+          proximity = ((edge - x) / edge).clamp(0.0, 1.0);
+        } else if (x > width - edge) {
+          direction = 1;
+          proximity = ((x - (width - edge)) / edge).clamp(0.0, 1.0);
+        }
+        if (direction == 0) return;
+
+        final position = _stripController.position;
+        final next = (position.pixels + direction * (2 + proximity * 10))
+            .clamp(0.0, position.maxScrollExtent)
+            .toDouble();
+        final scrollDelta = next - position.pixels;
+        if (scrollDelta.abs() < 0.5) return;
+        _syncingStrip = true;
+        _stripController.jumpTo(next);
+        _syncingStrip = false;
+        final selected = project.selectedPhotoIndex;
+        if (selected != null) {
+          _applyPhotoReorderDrag(
+            project: project,
+            selectedIndex: selected,
+            deltaDx: scrollDelta,
+            globalX: globalX,
+          );
+        }
+      },
+    );
+  }
+
+  void _stopPhotoReorderAutoScroll() {
+    _photoReorderAutoScrollTimer?.cancel();
+    _photoReorderAutoScrollTimer = null;
+    _photoReorderGlobalX = null;
+  }
+
   /// Long-press drag on selected photo: move left/right to change index.
   void _applyPhotoReorderDrag({
     required SlideshowProject project,
     required int selectedIndex,
     required double deltaDx,
+    required double globalX,
   }) {
+    _photoReorderGlobalX = globalX;
     if (!_photoReordering || project.photos.isEmpty) return;
     final nextDx = _reorderDragDx + deltaDx;
     // Content-space center of the dragged clip (relative; scroll cancels out).
@@ -343,6 +468,7 @@ class _EditorScreenState extends State<EditorScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopPhotoReorderAutoScroll();
     _listenedProject?.previewPositionListenable.removeListener(
       _onPreviewPosition,
     );
@@ -800,7 +926,19 @@ class _EditorScreenState extends State<EditorScreen>
     final leftPad = playheadX.clamp(0.0, 800.0).toDouble();
     final underH = _underPhotosH(project);
 
-    return GestureDetector(
+    return Listener(
+      onPointerDown: (event) => _onTimelinePointerDown(
+        event,
+        project,
+        _stripReady ? _stripController.position.viewportDimension / 2 : 0,
+      ),
+      onPointerMove: (event) => _onTimelinePointerMove(
+        event,
+        _stripReady ? _stripController.position.viewportDimension / 2 : 0,
+      ),
+      onPointerUp: _onTimelinePointerUp,
+      onPointerCancel: _onTimelinePointerUp,
+      child: GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () {
         if (_musicTrackSelected) {
@@ -857,7 +995,9 @@ class _EditorScreenState extends State<EditorScreen>
                       controller: _stripController,
                       scrollDirection: Axis.horizontal,
                       // Lock strip while trimming duration or reordering a clip.
-                      physics: (_photoDurationDragging || _photoReordering)
+                      physics: (_photoDurationDragging ||
+                              _photoReordering ||
+                              _timelinePinching)
                           ? const NeverScrollableScrollPhysics()
                           : const BouncingScrollPhysics(),
                       padding: EdgeInsets.fromLTRB(leftPad, 0, playheadX, 0),
@@ -1106,15 +1246,18 @@ class _EditorScreenState extends State<EditorScreen>
                                   _reorderDragDx = 0;
                                   _photoDurationDragging = true;
                                 });
+                                _startPhotoReorderAutoScroll(project);
                               },
-                              onReorderDelta: (dx) {
+                              onReorderDelta: (dx, globalX) {
                                 _applyPhotoReorderDrag(
                                   project: project,
                                   selectedIndex: sel,
                                   deltaDx: dx,
+                                  globalX: globalX,
                                 );
                               },
                               onReorderEnd: () {
+                                _stopPhotoReorderAutoScroll();
                                 setState(() {
                                   _photoReordering = false;
                                   _reorderDragDx = 0;
@@ -1274,6 +1417,7 @@ class _EditorScreenState extends State<EditorScreen>
             ],
           );
         },
+      ),
       ),
     );
   }
@@ -4532,7 +4676,7 @@ class _SelectedPhotoClip extends StatefulWidget {
   final VoidCallback onDragStart;
   final VoidCallback onDragEnd;
   final VoidCallback onReorderStart;
-  final ValueChanged<double> onReorderDelta;
+  final void Function(double deltaDx, double globalX) onReorderDelta;
   final VoidCallback onReorderEnd;
 
   @override
@@ -4585,9 +4729,9 @@ class _SelectedPhotoClipState extends State<_SelectedPhotoClip> {
     widget.onReorderStart();
   }
 
-  void _applyReorderDelta(double deltaDx) {
+  void _applyReorderDelta(double deltaDx, double globalX) {
     if (!_reordering || deltaDx.abs() < 0.01) return;
-    widget.onReorderDelta(deltaDx);
+    widget.onReorderDelta(deltaDx, globalX);
   }
 
   void _endReorder() {
@@ -4677,7 +4821,7 @@ class _SelectedPhotoClipState extends State<_SelectedPhotoClip> {
                     final dx = d.localOffsetFromOrigin.dx;
                     final delta = dx - _holdOriginDx;
                     _holdOriginDx = dx;
-                    _applyReorderDelta(delta);
+                    _applyReorderDelta(delta, d.globalPosition.dx);
                   },
                   onLongPressEnd: (_) => _endReorder(),
                   onLongPressCancel: _endReorder,
