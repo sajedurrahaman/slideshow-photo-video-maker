@@ -85,17 +85,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 titleColor: titleColor,
                 trailing: Flexible(
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: MainAxisSize.max,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Flexible(
                         child: Text(
                           AppLocaleController.instance.language.name,
-                          maxLines: 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             color: titleColor,
-                            fontSize: rs.sp(13),
+                            fontSize: rs.sp(12),
                           ),
                         ),
                       ),
@@ -260,7 +262,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               icon,
               SizedBox(width: rs.w(14)),
-              Expanded(
+              Flexible(
+                fit: FlexFit.tight,
                 child: AppText(
                   title,
                   style: TextStyle(

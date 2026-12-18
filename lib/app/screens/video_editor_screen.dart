@@ -6245,6 +6245,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         await context.push('/music');
       },
       onImportLocal: () => unawaited(_importLocalMusic()),
+      onExtracted: (track) {
+        setState(() {
+          _localMusicTracks.insert(0, track);
+          _musicDraft = track;
+        });
+        unawaited(_pausePreview());
+        unawaited(_stopBgm());
+      },
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,8 +8,10 @@ import 'package:just_audio/just_audio.dart';
 import '../core/theme/app_theme.dart';
 import '../models/models.dart';
 import '../services/effects_catalog_api.dart';
+import '../services/music_extraction_service.dart';
 import 'editTool_sheet.dart';
 import 'effects_grid.dart';
+import 'music_cover.dart';
 
 /// CapCut-style Text sheet for video editor (same chrome as slideshow).
 class EditorTextToolSheet extends StatelessWidget {
@@ -88,7 +91,7 @@ class EditorTextToolSheet extends StatelessWidget {
   }
 }
 
-/// Slideshow-matching Music picker (My Music / Local + track strip).
+/// Music picker with My Music / Local tabs and a scrollable track grid.
 class EditorMusicPickerSheet extends StatefulWidget {
   const EditorMusicPickerSheet({
     super.key,
@@ -100,6 +103,8 @@ class EditorMusicPickerSheet extends StatefulWidget {
     required this.onSelect,
     required this.onOpenLibrary,
     required this.onImportLocal,
+    required this.onExtracted,
+
     /// When true, parent owns preview+BGM (video editor). Sheet only selects.
     this.syncWithHostPreview = false,
     this.hostPlaying = false,
@@ -114,6 +119,7 @@ class EditorMusicPickerSheet extends StatefulWidget {
   final ValueChanged<MusicTrack?> onSelect;
   final VoidCallback onOpenLibrary;
   final VoidCallback onImportLocal;
+  final ValueChanged<MusicTrack> onExtracted;
   final bool syncWithHostPreview;
   final bool hostPlaying;
   final VoidCallback? onRetapSelected;
@@ -122,13 +128,26 @@ class EditorMusicPickerSheet extends StatefulWidget {
   State<EditorMusicPickerSheet> createState() => _EditorMusicPickerSheetState();
 }
 
-enum _MusicSourceTab { myMusic, local }
+enum _MusicSourceTab { myMusic, local, extract }
 
 class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
   _MusicSourceTab _source = _MusicSourceTab.myMusic;
   final AudioPlayer _preview = AudioPlayer();
   String? _previewPath;
   bool _playing = false;
+
+  Future<void> _extractMusic() async {
+    try {
+      final track = await MusicExtractionService.pickAndExtract();
+      if (track == null || !mounted) return;
+      widget.onExtracted(track);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: AppText('Could not extract audio.')),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -190,7 +209,12 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
   Widget build(BuildContext context) {
     AppLocalizations.of(context);
     final isLocal = _source == _MusicSourceTab.local;
-    final tracks = isLocal ? widget.localTracks : MusicTrack.popular;
+    final isExtract = _source == _MusicSourceTab.extract;
+    final tracks = isExtract
+        ? widget.localTracks.where(MusicExtractionService.isExtracted).toList()
+        : isLocal
+        ? widget.localTracks
+        : MusicTrack.popular;
     final selected = widget.selected;
     final playing = widget.syncWithHostPreview ? widget.hostPlaying : _playing;
 
@@ -217,18 +241,18 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
                       await _stopPreview();
                       widget.onConfirm();
                     },
-                    icon: const Icon(Icons.check, color: AppColors.primary),
+                    icon: const Icon(Icons.check, color: AppColors.textDark),
                   ),
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _MusicSourceButton(
-                      image: 'assets/images/my_music.png',
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _MusicSourceButton(
                       label: 'My Music',
                       selected: _source == _MusicSourceTab.myMusic,
                       onTap: () async {
@@ -238,11 +262,8 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
                         setState(() => _source = _MusicSourceTab.myMusic);
                       },
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _MusicSourceButton(
-                      image: 'assets/images/local_music.png',
+                    const SizedBox(width: 28),
+                    _MusicSourceButton(
                       label: 'Local',
                       selected: isLocal,
                       onTap: () async {
@@ -252,34 +273,56 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
                         setState(() => _source = _MusicSourceTab.local);
                       },
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 28),
+                    _MusicSourceButton(
+                      label: 'Extract',
+                      selected: isExtract,
+                      onTap: () async {
+                        if (isExtract) return;
+                        await _stopPreview();
+                        if (!mounted) return;
+                        setState(() => _source = _MusicSourceTab.extract);
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
+            const Divider(height: 1, color: Color(0xFFEAEAEA)),
             Expanded(
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: GridView.builder(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 70,
+                  mainAxisExtent: 86,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                ),
                 // Slideshow parity: My Music → None + tracks; Local → Import + tracks.
                 itemCount: tracks.length + 1,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
                 itemBuilder: (context, index) {
                   if (index == 0) {
+                    if (isExtract) {
+                      return _MusicThumbTile(
+                        title: tr('Extract'),
+                        selected: false,
+                        onTap: () => unawaited(_extractMusic()),
+                        child: const CircleAvatar(
+                          radius: 21,
+                          backgroundColor: AppColors.primary,
+                          child: Icon(Icons.add, color: Colors.white, size: 27),
+                        ),
+                      );
+                    }
                     if (isLocal) {
                       return _MusicThumbTile(
                         title: tr('Import'),
                         selected: false,
                         onTap: widget.onImportLocal,
-                        child: SizedBox(
-                          width: 58,
-                          child: Center(
-                            child: Image.asset(
-                              'assets/images/local_music.png',
-                              color: AppColors.primary,
-                              width: 28,
-                              height: 28,
-                            ),
-                          ),
+                        child: const CircleAvatar(
+                          radius: 21,
+                          backgroundColor: AppColors.primary,
+                          child: Icon(Icons.add, color: Colors.white, size: 27),
                         ),
                       );
                     }
@@ -291,17 +334,10 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
                         await _stopPreview();
                         widget.onSelect(null);
                       },
-                      child: SizedBox(
-                        width: 58,
-                        child: Center(
-                          child: Icon(
-                            Icons.music_off_outlined,
-                            color: noneSel
-                                ? AppColors.primary
-                                : AppColors.textMuted,
-                            size: 28,
-                          ),
-                        ),
+                      child: const CircleAvatar(
+                        radius: 21,
+                        backgroundColor: AppColors.primary,
+                        child: Icon(Icons.block_rounded, color: Colors.white, size: 27),
                       ),
                     );
                   }
@@ -312,21 +348,10 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
                     title: track.title,
                     selected: isSel,
                     onTap: () => unawaited(_onTrackTap(track)),
-                    child: SizedBox(
-                      width: 58,
-                      child: Center(
-                        child: Icon(
-                          isSel
-                              ? (isPlaying
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded)
-                              : Icons.library_music,
-                          color: isSel
-                              ? AppColors.iconActive
-                              : AppColors.textDark,
-                          size: 28,
-                        ),
-                      ),
+                    child: MusicCover(
+                      track: track,
+                      selected: isSel,
+                      playing: isPlaying,
                     ),
                   );
                 },
@@ -395,7 +420,12 @@ class _EditorEffectsPickerSheetState extends State<EditorEffectsPickerSheet> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: AppText('Could not download {0}', arguments: [tr(effect.name)])),
+        SnackBar(
+          content: AppText(
+            'Could not download {0}',
+            arguments: [tr(effect.name)],
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _downloadingId = null);
@@ -446,13 +476,11 @@ class _EditorEffectsPickerSheetState extends State<EditorEffectsPickerSheet> {
 
 class _MusicSourceButton extends StatelessWidget {
   const _MusicSourceButton({
-    required this.image,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
-  final String image;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -460,35 +488,32 @@ class _MusicSourceButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     AppLocalizations.of(context);
-    final fg = selected ? Colors.white : AppColors.textDark;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: selected ? AppColors.primaryGradient : null,
-            color: selected ? null : const Color(0xFFEDEFFB),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Image.asset(image, color: fg, width: 24),
-                const SizedBox(width: 6),
-                AppText(
-                  label,
-                  style: TextStyle(
-                    color: fg,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
+    final fg = selected ? AppColors.primary : AppColors.textDark;
+    return SizedBox(
+      height: 36,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            children: [
+              Expanded(
+                child: Center(
+                  child: AppText(
+                    label,
+                    style: TextStyle(
+                      color: fg,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
-              ],
-            ),
+                ),
+              Container(
+                height: 2,
+                color: selected ? AppColors.primary : Colors.transparent,
+              ),
+            ],
           ),
         ),
       ),
@@ -514,56 +539,30 @@ class _MusicThumbTile extends StatelessWidget {
     AppLocalizations.of(context);
     return GestureDetector(
       onTap: onTap,
-      child: SizedBox(
-        width: 72,
-        child: Column(
+      child: Column(
           children: [
             Expanded(
-              child: DecoratedBox(
+              child: Container(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.23),
-                      blurRadius: 4,
-                    ),
-                  ],
+                  color: const Color(0xFFE4F8FC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: selected ? Border.all(color: AppColors.primary, width: 2) : null,
                 ),
-                child: PrimarySelectedBorder(
-                  selected: selected,
-                  borderRadius: 10,
-                  width: 2,
-                  backgroundColor: Colors.white,
+                clipBehavior: Clip.antiAlias,
+                child: Center(
                   child: child,
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            selected
-                ? PrimaryGradientMask(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  )
-                : Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textDark,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+            const SizedBox(height: 3),
+            Text(
+              title,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.textDark, fontSize: 10),
+            ),
           ],
-        ),
       ),
     );
   }

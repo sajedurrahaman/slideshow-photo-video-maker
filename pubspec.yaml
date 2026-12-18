@@ -79,6 +79,7 @@ flutter:
     - assets/images/
     - assets/images/quickTools/
     - assets/images/settings/
+    - assets/images/music_covers/
     - assets/images/editor/
     - assets/images/editor/photo_tools/
     - assets/images/editor/music_tools/

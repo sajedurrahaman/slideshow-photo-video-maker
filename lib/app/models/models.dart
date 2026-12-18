@@ -486,6 +486,18 @@ class MusicTrack {
   final String title;
   final Duration? duration;
   final bool isAsset;
+
+  /// Built-in tracks use cover art drawn from their audio waveforms.
+  /// Imported files use the music-note fallback.
+  String? get coverAsset => switch (path) {
+    'assets/music/songs_1.mp3' => 'assets/images/music_covers/songs_1.svg',
+    'assets/music/songs_2.mp3' => 'assets/images/music_covers/songs_2.svg',
+    'assets/music/songs_3.mp3' => 'assets/images/music_covers/songs_3.svg',
+    'assets/music/songs_4.mp3' => 'assets/images/music_covers/songs_4.svg',
+    'assets/music/songs_5.mp3' => 'assets/images/music_covers/songs_5.svg',
+    'assets/music/songs_6.mp3' => 'assets/images/music_covers/songs_6.svg',
+    _ => null,
+  };
   final int volume; // 0-100
 
   /// Where this track starts / ends on the video timeline (seconds).
