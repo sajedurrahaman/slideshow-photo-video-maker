@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -376,6 +377,7 @@ class _VideoResizeScreenState extends State<VideoResizeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
@@ -419,7 +421,7 @@ class _VideoResizeScreenState extends State<VideoResizeScreen> {
               icon: const Icon(Icons.close, color: AppColors.textDark),
             ),
             const Expanded(
-              child: Text(
+              child: AppText(
                 'Crop',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -575,7 +577,7 @@ class _VideoResizeScreenState extends State<VideoResizeScreen> {
         children: [
           Row(
             children: [
-              const Text(
+              const AppText(
                 'Rotate',
                 style: TextStyle(
                   color: AppColors.textDark,
@@ -584,7 +586,7 @@ class _VideoResizeScreenState extends State<VideoResizeScreen> {
                 ),
               ),
               const Spacer(),
-              Text(
+              AppText(
                 '${_degrees.round()}°',
                 style: const TextStyle(
                   color: _teal,
@@ -642,7 +644,7 @@ class _VideoResizeScreenState extends State<VideoResizeScreen> {
         children: [
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
+            child: AppText(
               'Aspect ratio',
               style: TextStyle(
                 color: AppColors.textDark,
@@ -687,7 +689,7 @@ class _VideoResizeScreenState extends State<VideoResizeScreen> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Text(
+                      AppText(
                         choice.label,
                         style: TextStyle(
                           color: selected
@@ -733,7 +735,7 @@ class _VideoResizeScreenState extends State<VideoResizeScreen> {
                     size: 18,
                   ),
                   SizedBox(width: 6),
-                  Text(
+                  AppText(
                     'Reset',
                     style: TextStyle(
                       color: AppColors.textMuted,
@@ -886,6 +888,7 @@ class _RatioIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     if (ratio == null) {
       // Custom — four corner brackets
       return SizedBox(

@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -38,6 +39,7 @@ class _VideoFilterSheetState extends State<VideoFilterSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Material(
       color: Colors.white,
       child: SliderTheme(
@@ -128,7 +130,7 @@ class _AdjustState extends State<_Adjust> {
     if (path == null) {
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('Wait for the video thumbnail, then try again.'),
+          content: AppText('Wait for the video thumbnail, then try again.'),
         ),
       );
       return;
@@ -152,7 +154,7 @@ class _AdjustState extends State<_Adjust> {
       if (mounted) {
         messenger.showSnackBar(
           const SnackBar(
-            content: Text(
+            content: AppText(
               'Could not read the image. Try another frame or photo.',
             ),
           ),
@@ -200,7 +202,7 @@ class _AdjustState extends State<_Adjust> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Center(
-          child: Text(
+          child: AppText(
             name,
             style: TextStyle(
               fontSize: 13,
@@ -267,7 +269,7 @@ class _AdjustState extends State<_Adjust> {
                 SizedBox(
                   width: 70,
                   height: 26,
-                  child: Text(
+                  child: AppText(
                     item.label,
                     maxLines: 2,
                     textAlign: TextAlign.center,
@@ -299,6 +301,7 @@ class _AdjustState extends State<_Adjust> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final signed = !control.positive;
     final amount = grade.value(control);
     final reset = TextButton.icon(
@@ -311,7 +314,7 @@ class _AdjustState extends State<_Adjust> {
               widget.panel.onChanged(grade.resetAdjustments());
             },
       icon: const Icon(Icons.restart_alt, size: 19),
-      label: const Text('Reset'),
+      label: const AppText('Reset'),
       style: TextButton.styleFrom(
         foregroundColor: AppColors.textDark,
         textStyle: const TextStyle(fontSize: 12),
@@ -376,7 +379,7 @@ class _AdjustState extends State<_Adjust> {
                   ].contains(control)
                   ? TextButton(
                       onPressed: () => _choose(control),
-                      child: Text('Edit ${control.label}'),
+                      child: AppText(tr('Edit {0}', [tr(control.label)])),
                     )
                   : Row(
                       children: [
@@ -449,7 +452,7 @@ class _AdjustState extends State<_Adjust> {
                         ),
                         SizedBox(
                           width: 38,
-                          child: Text(
+                          child: AppText(
                             '${(amount * 100).round()}',
                             style: const TextStyle(fontSize: 11),
                           ),
@@ -501,7 +504,7 @@ class _ColorEditorState extends State<_ColorEditor> {
           children: [
             SizedBox(
               width: 84,
-              child: Text(
+              child: AppText(
                 item == VideoAdjustment.hsl ? 'Lightness' : item.label,
                 style: const TextStyle(fontSize: 12),
               ),
@@ -516,7 +519,7 @@ class _ColorEditorState extends State<_ColorEditor> {
             ),
             SizedBox(
               width: 35,
-              child: Text(
+              child: AppText(
                 '${(grade.value(item) * 100).round()}',
                 style: const TextStyle(fontSize: 12),
               ),
@@ -554,6 +557,7 @@ class _ColorEditorState extends State<_ColorEditor> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final item = widget.item;
     return SafeArea(
       child: SingleChildScrollView(
@@ -564,7 +568,7 @@ class _ColorEditorState extends State<_ColorEditor> {
             children: [
               Row(
                 children: [
-                  Text(
+                  AppText(
                     item.label,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
@@ -583,10 +587,10 @@ class _ColorEditorState extends State<_ColorEditor> {
                             .adjust(VideoAdjustment.saturation, 0)
                             .adjust(VideoAdjustment.hsl, 0),
                     }),
-                    child: const Text('Reset'),
+                    child: const AppText('Reset'),
                   ),
                   IconButton(
-                    tooltip: 'Done',
+                    tooltip: tr('Done'),
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.check),
                   ),

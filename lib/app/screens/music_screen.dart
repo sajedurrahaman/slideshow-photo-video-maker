@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -71,7 +72,7 @@ class _MusicScreenState extends State<MusicScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Playback failed: $e')),
+        SnackBar(content: AppText(tr('Playback failed: {0}', [e]))),
       );
     }
   }
@@ -94,13 +95,14 @@ class _MusicScreenState extends State<MusicScreen>
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final project = context.watch<SlideshowProject>();
     final selected = project.music;
 
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Library'),
+        title: const AppText('Library'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -117,8 +119,8 @@ class _MusicScreenState extends State<MusicScreen>
           indicator: const PrimaryGradientTabIndicator(),
           indicatorSize: TabBarIndicatorSize.label,
           tabs: const [
-            Tab(text: 'Popular'),
-            Tab(text: 'My Music'),
+            Tab(child: AppText('Popular')),
+            Tab(child: AppText('My Music')),
           ],
         ),
       ),
@@ -138,7 +140,7 @@ class _MusicScreenState extends State<MusicScreen>
                   ),
                   children: [
                     _MusicTile(
-                      title: 'No music',
+                      title: tr('No music'),
                       icon: Icons.music_off_outlined,
                       selected: selected == null,
                       onTap: () {
@@ -168,7 +170,7 @@ class _MusicScreenState extends State<MusicScreen>
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   children: [
                     _MusicTile(
-                      title: 'Pick from device',
+                      title: tr('Pick from device'),
                       icon: Icons.folder_open_outlined,
                       selected: false,
                       onTap: _pickDeviceMusic,
@@ -198,8 +200,8 @@ class _MusicScreenState extends State<MusicScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Volume ${selected.volume}%',
+                  AppText(
+                    tr('Volume {0}%', [selected.volume]),
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 13,
@@ -244,6 +246,7 @@ class _MusicTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(

@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -62,6 +63,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     // Fixed 120 — same visual size as native splash on Android 11–16.
     const iconSize = 120.0;
     return Scaffold(
@@ -90,7 +92,7 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                     const SizedBox(height: 20),
                     const _BrandTitle(cyan: _brandCyan),
-                    const Text(
+                    const AppText(
                       'Turn Your Photos into Amazing Videos',
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -118,6 +120,7 @@ class _BrandTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     final titleSize = rs.sp(34);
     return Row(

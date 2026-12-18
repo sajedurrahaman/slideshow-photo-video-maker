@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
@@ -25,6 +26,7 @@ class EffectsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final offset = onClear == null ? 0 : 1;
     final labelHeight = MediaQuery.textScalerOf(context).scale(11) + 9;
     return GridView.builder(
@@ -79,7 +81,7 @@ class EffectsGrid extends StatelessWidget {
                     color: selected
                         ? AppColors.primarySoft
                         : AppColors.surfaceAlt,
-                    child: Text(
+                    child: AppText(
                       effect?.name ?? 'None',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

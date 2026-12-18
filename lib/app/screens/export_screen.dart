@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -142,7 +143,7 @@ class _ExportScreenState extends State<ExportScreen> {
           if (!mounted) return;
           setState(() {
             _progress = p * 0.7;
-            _status = 'Rendering frames… ${(_progress * 100).toInt()}%';
+            _status = tr('Rendering frames… {0}%', [(_progress * 100).toInt()]);
           });
         },
       );
@@ -193,6 +194,7 @@ class _ExportScreenState extends State<ExportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final project = context.watch<SlideshowProject>();
 
     return PopScope(
@@ -204,7 +206,7 @@ class _ExportScreenState extends State<ExportScreen> {
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
-          title: const Text('Export'),
+          title: const AppText('Export'),
           leading: IconButton(
             icon: const Icon(Icons.close),
             onPressed: _cancelAndLeave,
@@ -221,7 +223,7 @@ class _ExportScreenState extends State<ExportScreen> {
                       if (!_started) ...[
                         Align(
                           alignment: Alignment.centerLeft,
-                          child: Text(
+                          child: AppText(
                             'Resolution',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -244,7 +246,7 @@ class _ExportScreenState extends State<ExportScreen> {
                                     padding: EdgeInsets.symmetric(
                                       vertical: AppResponsive.of(context).h(14),
                                     ),
-                                    child: Text(
+                                    child: AppText(
                                       q.label,
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
@@ -306,7 +308,7 @@ class _ExportScreenState extends State<ExportScreen> {
                                           ),
                                         ),
                                         const SizedBox(height: 16),
-                                        Text(
+                                        AppText(
                                           _status ?? 'Working…',
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w600,
@@ -319,7 +321,7 @@ class _ExportScreenState extends State<ExportScreen> {
                                           color: AppColors.danger,
                                         ),
                                         const SizedBox(height: 12),
-                                        Text(
+                                        AppText(
                                           _error!,
                                           textAlign: TextAlign.center,
                                         ),
@@ -358,7 +360,7 @@ class _ExportScreenState extends State<ExportScreen> {
                                     );
                                   },
                                   icon: const Icon(Icons.share_outlined),
-                                  label: const Text('Share'),
+                                  label: const AppText('Share'),
                                 ),
                               ),
                               const SizedBox(width: 12),

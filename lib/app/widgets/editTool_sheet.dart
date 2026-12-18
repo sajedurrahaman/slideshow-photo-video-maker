@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'package:flutter/material.dart';
 
 import '../core/responsive/app_responsive.dart';
@@ -17,6 +18,7 @@ class TealPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     final radius = BorderRadius.circular(rs.r(8));
     return Material(
@@ -40,7 +42,7 @@ class TealPillButton extends StatelessWidget {
                 vertical: rs.h(2),
               ),
               child: Center(
-                child: Text(
+                child: AppText(
                   label,
                   style: TextStyle(
                     color: Colors.white,
@@ -75,6 +77,7 @@ class EditorToolIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     final muted = AppColors.iconNormal;
     final iconSize = rs.r(24);
@@ -103,7 +106,7 @@ class EditorToolIcon extends StatelessWidget {
       iconWidget = PrimaryGradientMask(child: iconWidget);
     }
 
-    final labelWidget = Text(
+    final labelWidget = AppText(
       label,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -143,10 +146,11 @@ class SheetTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        AppText(
           text,
           style: const TextStyle(
             fontSize: 15,
@@ -201,6 +205,7 @@ class SectionSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Container(
       height: height,
       decoration: BoxDecoration(

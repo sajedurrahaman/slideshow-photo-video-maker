@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -384,6 +385,7 @@ class _CropScreenState extends State<CropScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final path = _path;
     return Scaffold(
       backgroundColor: const Color(0xFFF4F5F7),
@@ -494,7 +496,7 @@ class _CropScreenState extends State<CropScreen> {
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
+                      AppText(
                         'Crop',
                         style: TextStyle(
                           color: AppColors.textDark,
@@ -527,7 +529,7 @@ class _CropScreenState extends State<CropScreen> {
                       TextButton.icon(
                         onPressed: _reset,
                         icon: const Icon(Icons.replay, size: 18),
-                        label: const Text('Reset'),
+                        label: const AppText('Reset'),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.textMuted,
                           visualDensity: VisualDensity.compact,
@@ -560,7 +562,7 @@ class _CropScreenState extends State<CropScreen> {
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
                 child: Column(
                   children: [
-                    Text(
+                    AppText(
                       '${_degrees.round()}°',
                       style: const TextStyle(
                         color: _scaleYellow,
@@ -646,7 +648,7 @@ class _CropScreenState extends State<CropScreen> {
                             painter: _RatioMarkPainter(choice.mark, color),
                           ),
                         );
-                        final label = Text(
+                        final label = AppText(
                           choice.label,
                           maxLines: 1,
                           style: TextStyle(
@@ -846,6 +848,7 @@ class CroppedPhotoView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     if (!_hasCrop) {
       return Image.file(
         File(photo.path),

@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -30,6 +31,7 @@ class EditorTextToolSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return SectionSheet(
       title: 'Text',
       height: height,
@@ -52,7 +54,7 @@ class EditorTextToolSheet extends StatelessWidget {
               onChanged: onChanged,
               onSubmitted: (_) => onConfirm(),
               decoration: InputDecoration(
-                hintText: 'Enter text',
+                hintText: tr('Enter text'),
                 filled: true,
                 fillColor: AppColors.surfaceAlt,
                 contentPadding: const EdgeInsets.symmetric(
@@ -71,7 +73,7 @@ class EditorTextToolSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
+            const AppText(
               'Tap ✓ to place text on the preview',
               style: TextStyle(
                 fontSize: 12,
@@ -186,6 +188,7 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final isLocal = _source == _MusicSourceTab.local;
     final tracks = isLocal ? widget.localTracks : MusicTrack.popular;
     final selected = widget.selected;
@@ -392,7 +395,7 @@ class _EditorEffectsPickerSheetState extends State<EditorEffectsPickerSheet> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not download ${effect.name}')),
+        SnackBar(content: AppText(tr('Could not download {0}', [effect.name]))),
       );
     } finally {
       if (mounted) setState(() => _downloadingId = null);
@@ -401,6 +404,7 @@ class _EditorEffectsPickerSheetState extends State<EditorEffectsPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final effects = EffectsCatalogApi.all;
     return SizedBox(
       height: widget.height,
@@ -455,6 +459,7 @@ class _MusicSourceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final fg = selected ? Colors.white : AppColors.textDark;
     return Material(
       color: Colors.transparent,
@@ -474,7 +479,7 @@ class _MusicSourceButton extends StatelessWidget {
               children: [
                 Image.asset(image, color: fg, width: 24),
                 const SizedBox(width: 6),
-                Text(
+                AppText(
                   label,
                   style: TextStyle(
                     color: fg,
@@ -506,6 +511,7 @@ class _MusicThumbTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
@@ -535,7 +541,7 @@ class _MusicThumbTile extends StatelessWidget {
             const SizedBox(height: 6),
             selected
                 ? PrimaryGradientMask(
-                    child: Text(
+                    child: AppText(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -546,7 +552,7 @@ class _MusicThumbTile extends StatelessWidget {
                       ),
                     ),
                   )
-                : Text(
+                : AppText(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -130,6 +131,7 @@ class PrimarySelectedBorder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     if (shape == BoxShape.circle) {
       return Container(
         decoration: BoxDecoration(
@@ -207,6 +209,7 @@ class PrimarySelectedFill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Container(
       padding: padding,
       alignment: alignment,
@@ -231,6 +234,7 @@ class PrimaryGradientMask extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return ShaderMask(
       blendMode: BlendMode.srcIn,
       shaderCallback: (bounds) =>
@@ -301,6 +305,7 @@ class PrimaryGradientButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final r = AppResponsive.of(context);
     final radius = BorderRadius.circular(r.r(borderRadius));
     return Material(
@@ -325,7 +330,7 @@ class PrimaryGradientButton extends StatelessWidget {
                   )
                 : padding,
             alignment: Alignment.center,
-            child: Text(
+            child: AppText(
               label,
               style: TextStyle(
                 color: Colors.white,

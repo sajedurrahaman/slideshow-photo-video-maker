@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -517,7 +518,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('No videos selected')));
+            .showSnackBar(const SnackBar(content: AppText('No videos selected')));
         context.pop();
       });
       return;
@@ -872,7 +873,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       const SnackBar(
-        content: Text('Draft saving...'),
+        content: AppText('Draft saving...'),
         duration: Duration(seconds: 30),
       ),
     );
@@ -887,13 +888,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _videoDraftId = saved['id'] as String?;
       if (!mounted) return;
       messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(const SnackBar(content: Text('Draft saved')));
+      messenger.showSnackBar(const SnackBar(content: AppText('Draft saved')));
       context.go('/home');
     } catch (e) {
       if (!mounted) return;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
-        SnackBar(content: Text('Could not save draft: $e')),
+        SnackBar(content: AppText(tr('Could not save draft: {0}', [e]))),
       );
       setState(() => _savingVideoDraft = false);
     }
@@ -1315,7 +1316,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   void _showPreviewError(String message) {
     setState(() => _playing = false);
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showSnackBar(SnackBar(content: AppText(message)));
   }
 
   double _sourceDuration(int index) {
@@ -1554,7 +1555,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           _animPreviewReady = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not download ${anim.name}')),
+          SnackBar(content: AppText(tr('Could not download {0}', [anim.name]))),
         );
         return;
       }
@@ -2600,6 +2601,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     final grade = _filterSheetOpen ? _draftGrade : _savedGrade;
     final expandedCatalog =
@@ -2626,7 +2628,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
                   onPressed: _savingVideoDraft ? null : _saveVideoDraftAndLeave,
                 ),
-          title: const Text('Editor'),
+          title: const AppText('Editor'),
           actions: [
             // Hide Export while tool sheets are open; keep the editor back button.
             if (!_navbarToolActive && !_stickerSheetOpen && !_bgToolsOpen)
@@ -3439,7 +3441,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           width: rs.w(96),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: Text(
+            child: AppText(
               '${_fmtSec(_scrubPositionSec ?? _globalPositionSec)} / ${_fmtSec(_totalDurationSec)}',
               style: TextStyle(
                 fontSize: rs.sp(12),
@@ -3693,7 +3695,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         end - cut < minimum) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Leave at least 0.5s on each side of the split.'),
+          content: AppText('Leave at least 0.5s on each side of the split.'),
         ),
       );
       return;
@@ -4213,7 +4215,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                             else
                               Icon(actions[i].icon, size: 26, color: color),
                             const SizedBox(height: 4),
-                            Text(
+                            AppText(
                               actions[i].label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -4240,7 +4242,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               child: SizedBox(
                 width: 38,
                 child: IconButton(
-                  tooltip: 'Back to editor tools',
+                  tooltip: tr('Back to editor tools'),
                   onPressed: _closeMusicTools,
                   icon: const Icon(
                     Icons.chevron_left_rounded,
@@ -4274,7 +4276,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 Icon(icon, size: 18, color: AppColors.textMuted),
                 SizedBox(width: rs.w(4)),
                 Expanded(
-                  child: Text(
+                  child: AppText(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -4307,7 +4309,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           ),
           SizedBox(
             width: 36,
-            child: Text(
+            child: AppText(
               '$value',
               textAlign: TextAlign.right,
               style: const TextStyle(
@@ -4455,7 +4457,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                               children: [
                                 Icon(actions[i].icon, size: 26, color: color),
                                 const SizedBox(height: 4),
-                                Text(
+                                AppText(
                                   actions[i].label,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -4484,7 +4486,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               child: SizedBox(
                 width: 38,
                 child: IconButton(
-                  tooltip: 'Back to editor tools',
+                  tooltip: tr('Back to editor tools'),
                   onPressed: _closeEffectsTools,
                   icon: const Icon(
                     Icons.chevron_left_rounded,
@@ -4594,8 +4596,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   ),
                   padding: const EdgeInsets.only(left: 4, top: 3, right: 4),
                   alignment: Alignment.topLeft,
-                  child: Text(
-                    '${animDur.toStringAsFixed(1)}s',
+                  child: AppText(
+                    tr('{0}s', [animDur.toStringAsFixed(1)]),
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     style: const TextStyle(
@@ -4623,8 +4625,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   ),
                   padding: const EdgeInsets.only(left: 4, top: 3, right: 4),
                   alignment: Alignment.topRight,
-                  child: Text(
-                    '${outDur.toStringAsFixed(1)}s',
+                  child: AppText(
+                    tr('{0}s', [outDur.toStringAsFixed(1)]),
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     style: const TextStyle(
@@ -4774,7 +4776,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Column(
                         children: [
-                          Text(
+                          AppText(
                             switch (phase) {
                               _VideoAnimPhase.inAnimation => 'In',
                               _VideoAnimPhase.outAnimation => 'Out',
@@ -4983,7 +4985,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                                   color: AppColors.iconNormal,
                                 ),
                               SizedBox(height: isAnim ? 6 : 4),
-                              Text(
+                              AppText(
                                 a.$2,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -5012,7 +5014,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               child: SizedBox(
                 width: 38,
                 child: IconButton(
-                  tooltip: 'Back to editor tools',
+                  tooltip: tr('Back to editor tools'),
                   onPressed: _clearClipSelection,
                   icon: const Icon(Icons.arrow_back_ios_new_rounded),
                 ),
@@ -5063,7 +5065,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                           ),
                         ),
                         const Expanded(
-                          child: Text(
+                          child: AppText(
                             'Volume',
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -5103,7 +5105,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                           ),
                           SizedBox(
                             width: 36,
-                            child: Text(
+                            child: AppText(
                               '${(draft * 100).round()}',
                               textAlign: TextAlign.right,
                               style: const TextStyle(
@@ -5385,7 +5387,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         if (!mounted) return;
         if (_clips.length <= 1) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Keep at least one clip')),
+            const SnackBar(content: AppText('Keep at least one clip')),
           );
           return;
         }
@@ -5697,7 +5699,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                                 : AppColors.textMuted,
                           ),
                           const SizedBox(height: 4),
-                          Text(
+                          AppText(
                             a.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -5726,7 +5728,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               child: SizedBox(
                 width: 38,
                 child: IconButton(
-                  tooltip: 'Back to editor tools',
+                  tooltip: tr('Back to editor tools'),
                   onPressed: _clearClipSelection,
                   icon: const Icon(Icons.arrow_back_ios_new_rounded),
                 ),
@@ -5760,7 +5762,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   settings.copyFillFrom(_canvas);
                 }
               }),
-              child: const Text('Apply to all'),
+              child: const AppText('Apply to all'),
             )
           : null,
       child: switch (_bgToolSheet!) {
@@ -5818,7 +5820,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           padding: EdgeInsets.fromLTRB(rs.w(14), rs.h(2), rs.w(8), 0),
           child: Row(
             children: [
-              Text(
+              AppText(
                 'Opacity',
                 style: TextStyle(
                   fontSize: rs.sp(12),
@@ -5853,7 +5855,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               ),
               SizedBox(
                 width: rs.w(36),
-                child: Text(
+                child: AppText(
                   '$opacityPct',
                   textAlign: TextAlign.right,
                   style: TextStyle(
@@ -5907,7 +5909,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
+                AppText(
                   path == null ? 'Add background image' : 'Background image',
                   style: TextStyle(
                     fontSize: rs.sp(13),
@@ -5920,13 +5922,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   children: [
                     TextButton(
                       onPressed: () => unawaited(_pickBgImage()),
-                      child: Text(path == null ? 'Choose' : 'Replace'),
+                      child: AppText(path == null ? 'Choose' : 'Replace'),
                     ),
                     if (path != null)
                       TextButton(
                         onPressed: () =>
                             setState(() => _canvas.imagePath = null),
-                        child: const Text('Remove'),
+                        child: const AppText('Remove'),
                       ),
                   ],
                 ),
@@ -6044,7 +6046,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                 SizedBox(height: rs.h(4)),
                 isSelected
                     ? PrimaryGradientMask(
-                        child: Text(
+                        child: AppText(
                           label,
                           style: TextStyle(
                             fontSize: rs.sp(11),
@@ -6053,7 +6055,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                           ),
                         ),
                       )
-                    : Text(
+                    : AppText(
                         label,
                         style: TextStyle(
                           fontSize: rs.sp(11),
@@ -6169,6 +6171,7 @@ class _AnimationOptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final labelHeight = MediaQuery.textScalerOf(context).scale(11) + 9;
     return GestureDetector(
       onTap: onTap,
@@ -6189,7 +6192,7 @@ class _AnimationOptionCard extends StatelessWidget {
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 3),
               color: selected ? AppColors.primarySoft : AppColors.surfaceAlt,
-              child: Text(
+              child: AppText(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -6337,6 +6340,7 @@ class _SelectedVideoClipState extends State<_SelectedVideoClip> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     // Must use timeline duration (speed-adjusted), not source trim span —
     // otherwise slow-mo leaves a white gap for the rest of the clip.
     final clipW = _timelineVisible * widget.pixelsPerSecond;
@@ -6390,8 +6394,8 @@ class _SelectedVideoClipState extends State<_SelectedVideoClip> {
                               gradient: AppColors.primaryGradient,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: Text(
-                              '${_timelineVisible.toStringAsFixed(1)}s',
+                            child: AppText(
+                              tr('{0}s', [_timelineVisible.toStringAsFixed(1)]),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
@@ -6589,7 +6593,7 @@ class _VideoEffectTimelineLaneState extends State<_VideoEffectTimelineLane> {
                   ),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
+                    child: AppText(
                       effect.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -6661,6 +6665,7 @@ class _VideoEffectTimelineLaneState extends State<_VideoEffectTimelineLane> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final effect = widget.effect;
     final offset = widget.stripController.positions.length == 1
         ? widget.stripController.offset
@@ -6973,6 +6978,7 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final music = widget.music;
     final offset = widget.stripController.positions.length == 1
         ? widget.stripController.offset
@@ -7247,6 +7253,7 @@ class _SpeedSheetBodyState extends State<_SpeedSheetBody> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final newDur = widget.sourceSec / _speed;
     final srcLabel = widget.sourceSec < 60
         ? '${widget.sourceSec.toStringAsFixed(1)}s'
@@ -7265,7 +7272,7 @@ class _SpeedSheetBodyState extends State<_SpeedSheetBody> {
                 fontWeight: FontWeight.w500,
               ),
               children: [
-                const TextSpan(text: 'Duration: '),
+                TextSpan(text: tr('Duration: ')),
                 TextSpan(text: '$srcLabel → '),
                 TextSpan(
                   text: widget.fmtDuration(newDur),
@@ -7301,7 +7308,7 @@ class _SpeedSheetBodyState extends State<_SpeedSheetBody> {
                   color: _pitch ? AppColors.primary : AppColors.textMuted,
                 ),
                 const SizedBox(width: 6),
-                const Text(
+                const AppText(
                   'Change audio pitch',
                   style: TextStyle(
                     fontSize: 13,
@@ -7417,6 +7424,7 @@ class _CapCutSpeedRulerState extends State<_CapCutSpeedRuler> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final marks = widget.marks;
     return Column(
       children: [
@@ -7464,7 +7472,7 @@ class _CapCutSpeedRulerState extends State<_CapCutSpeedRuler> {
                       : (i == marks.length - 1
                             ? Alignment.centerRight
                             : Alignment.center),
-                  child: Text(
+                  child: AppText(
                     _label(marks[i]),
                     style: TextStyle(
                       fontSize: 11,
@@ -7666,6 +7674,7 @@ class _VideoLiveEffectOverlayState extends State<_VideoLiveEffectOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     if (!_ready || _frames.isEmpty || _frameIndex < 0) {
       return const SizedBox.shrink();
     }

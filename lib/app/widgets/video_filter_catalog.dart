@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -82,6 +83,7 @@ class VideoFilterCatalog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final image = framePath == null ? null : FileImage(File(framePath!));
     const fallback = DecoratedBox(
       decoration: BoxDecoration(
@@ -128,7 +130,7 @@ class VideoFilterCatalog extends StatelessWidget {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: saved ? 'Remove bookmark' : 'Bookmark filter',
+                    tooltip: tr(saved ? 'Remove bookmark' : 'Bookmark filter'),
                     onPressed: toggle,
                     icon: Icon(
                       saved ? Icons.bookmark : Icons.bookmark_add_outlined,
@@ -137,7 +139,7 @@ class VideoFilterCatalog extends StatelessWidget {
                     padding: EdgeInsets.zero,
                   ),
                   Flexible(
-                    child: Text(
+                    child: AppText(
                       current.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -154,7 +156,7 @@ class VideoFilterCatalog extends StatelessWidget {
                   ),
                   SizedBox(
                     width: 38,
-                    child: Text(
+                    child: AppText(
                       '${(grade.strength * 100).round()}%',
                       style: const TextStyle(fontSize: 11),
                     ),

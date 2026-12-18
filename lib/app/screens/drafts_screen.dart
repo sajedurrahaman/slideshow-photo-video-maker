@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -59,7 +60,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not open draft: $e')));
+            .showSnackBar(SnackBar(content: AppText(tr('Could not open draft: {0}', [e]))));
       }
       return;
     }
@@ -71,7 +72,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Could not open draft: $e')));
+          .showSnackBar(SnackBar(content: AppText(tr('Could not open draft: {0}', [e]))));
     }
   }
 
@@ -79,16 +80,16 @@ class _DraftsScreenState extends State<DraftsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete?'),
+        title: const AppText('Delete?'),
         content: Text(draft.displayTitle),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const AppText('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: const AppText('Delete'),
           ),
         ],
       ),
@@ -107,11 +108,12 @@ class _DraftsScreenState extends State<DraftsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     final thumbSize = rs.r(64);
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Drafts')),
+      appBar: AppBar(title: const AppText('Drafts')),
       body: ResponsiveBody(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -126,7 +128,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
                       color: AppColors.textMuted,
                     ),
                     SizedBox(height: rs.h(12)),
-                    Text(
+                    AppText(
                       'No drafts yet',
                       style: TextStyle(
                         fontSize: rs.sp(18),
@@ -135,7 +137,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
                       ),
                     ),
                     SizedBox(height: rs.h(4)),
-                    Text(
+                    AppText(
                       'Saved editor projects will appear here',
                       style: TextStyle(
                         fontSize: rs.sp(13),
@@ -153,7 +155,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
                       const Divider(height: 1, color: Color(0xFFEEEEEE)),
                   itemBuilder: (context, index) {
                     final draft = _drafts[index];
-                    final stamp = DateFormat('yyyy-MM-dd HH:mm')
+                    final stamp = DateFormat.yMd(AppLocaleController.instance.locale.toString()).add_Hm()
                         .format(draft.updatedAt);
                     final thumb = draft.thumbPath;
                     return ListTile(
@@ -193,9 +195,8 @@ class _DraftsScreenState extends State<DraftsScreen> {
                           color: const Color(0xFF1A237E),
                         ),
                       ),
-                      subtitle: Text(
-                        'Last update $stamp\n'
-                        '${draft.photoCount} ${draft.isVideo ? 'videos' : 'photos'} · ${_fmtDuration(draft.durationSec)}',
+                      subtitle: AppText(
+                        "${tr('Last update {0}', [stamp])}\n${mediaCount(draft.photoCount, video: draft.isVideo)} · ${_fmtDuration(draft.durationSec)}",
                         style: TextStyle(
                           fontSize: rs.sp(11),
                           color: const Color(0xFF9E9E9E),
@@ -212,7 +213,7 @@ class _DraftsScreenState extends State<DraftsScreen> {
                           if (v == 'delete') _delete(draft);
                         },
                         itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'delete', child: Text('Delete')),
+                          PopupMenuItem(value: 'delete', child: AppText('Delete')),
                         ],
                       ),
                     );

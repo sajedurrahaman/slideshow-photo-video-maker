@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -152,7 +153,7 @@ class _MusicEditSheetState extends State<MusicEditSheet> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        AppText(
           label,
           style: const TextStyle(
             fontSize: 13,
@@ -328,6 +329,7 @@ class _MusicEditSheetState extends State<MusicEditSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final music = widget.music;
     return ColoredBox(
       color: Colors.white,

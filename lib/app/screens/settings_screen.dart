@@ -1,3 +1,6 @@
+import 'dart:developer' show log;
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -5,6 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/constants/app_constants.dart';
 import '../core/responsive/app_responsive.dart';
 import '../services/rate_app_service.dart';
+import '../l10n/localized_text.dart';
+import 'language_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -15,59 +20,26 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final bool _lightMode = true;
-  String _language = 'English (US)';
 
-  void _showLightModeComingSoon() {
+  void _showComingSoon() {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Coming soon')));
+      ..showSnackBar(const SnackBar(content: AppText('Coming soon')));
   }
 
   Future<void> _openUrl(String url) async {
     final uri = Uri.parse(url);
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Could not open link')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: AppText('Could not open link')));
     }
-  }
-
-  Future<void> _chooseLanguage() async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(18),
-              child: Text(
-                'Language',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-              ),
-            ),
-            for (final language in const ['English (US)', 'বাংলা'])
-              ListTile(
-                title: Text(language),
-                trailing: _language == language
-                    ? const Icon(Icons.check, color: Color(0xFF3488F5))
-                    : null,
-                onTap: () => Navigator.pop(context, language),
-              ),
-            const SizedBox(height: 10),
-          ],
-        ),
-      ),
-    );
-    if (selected != null) setState(() => _language = selected);
   }
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     final dark = !_lightMode;
     final background = dark ? const Color(0xFF171923) : const Color(0xFFF2F4FC);
@@ -89,7 +61,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           onPressed: () => Navigator.maybePop(context),
         ),
-        title: Text(
+        title: AppText(
           'Settings',
           style: TextStyle(
             color: titleColor,
@@ -112,21 +84,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Language',
                 titleColor: titleColor,
                 trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: MainAxisSize.max,
+
                   children: [
                     Text(
-                      _language,
-                      style: TextStyle(
-                        color: titleColor,
-                        fontSize: rs.sp(15),
-                        fontWeight: FontWeight.w400,
-                      ),
+                      AppLocaleController.instance.language.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(color: titleColor, fontSize: rs.sp(13)),
                     ),
-                    SizedBox(width: rs.w(10)),
                     Icon(Icons.chevron_right, color: titleColor, size: 26),
                   ],
                 ),
-                onTap: _chooseLanguage,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const LanguageScreen(),
+                  ),
+                ),
               ),
             ),
             SizedBox(height: rs.h(14)),
@@ -145,9 +120,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   inactiveTrackColor: const Color(0xFF4D5361),
                   activeThumbColor: Colors.white,
                   inactiveThumbColor: const Color(0xFFB6BAC3),
-                  onChanged: (_) => _showLightModeComingSoon(),
+                  onChanged: (_) => _showComingSoon(),
                 ),
-                onTap: _showLightModeComingSoon,
+                onTap: _showComingSoon,
               ),
             ),
             SizedBox(height: rs.h(14)),
@@ -165,8 +140,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onTap: () {
                       SharePlus.instance.share(
                         ShareParams(
-                          text:
-                              'Check out ${AppConstants.appName} — make photo slideshows easily!',
+                          uri: Uri.parse(
+                            'https://play.google.com/store/apps/details?id=${AppConstants.packageId}',
+                          ),
                         ),
                       );
                     },
@@ -187,7 +163,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     title: 'More App',
                     titleColor: titleColor,
-                    onTap: () => RateAppService.openStore(),
+                    onTap: () async {
+                      try {
+                        if (Platform.isAndroid) {
+                          final url = Uri.parse(
+                            'https://play.google.com/store/apps/dev?id=6584495725981374366',
+                          );
+                          await launchUrl(
+                            url,
+                            mode: LaunchMode.externalApplication,
+                          );
+                        } else if (Platform.isIOS) {
+                          final url = Uri.parse(
+                            'https://apps.apple.com/us/developer/md-sajedur-rahaman/id1586019019',
+                          );
+                          await launchUrl(
+                            url,
+                            mode: LaunchMode.externalApplication,
+                          );
+                        }
+                      } catch (e) {
+                        log(e.toString());
+                      }
+                    },
                   ),
                 ],
               ),
@@ -216,7 +214,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: 'Terms & Conditions',
                     titleColor: titleColor,
                     onTap: () => _openUrl(
-                      'https://sites.google.com/view/graphicscycle/home',
+                      'https://sites.google.com/view/photoslideshowvideomaker',
                     ),
                   ),
                 ],
@@ -252,11 +250,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: rs.w(22)),
           child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               icon,
-              SizedBox(width: rs.w(18)),
+              SizedBox(width: rs.w(14)),
               Expanded(
-                child: Text(
+                child: AppText(
                   title,
                   style: TextStyle(
                     color: titleColor,

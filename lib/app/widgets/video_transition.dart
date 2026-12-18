@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -68,6 +69,7 @@ class CutMarker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -185,7 +187,7 @@ class _TransitionSheetState extends State<TransitionSheet> {
       if (mounted && request == _request) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not prepare ${effect?.name}. Try again.'),
+            content: AppText(tr('Could not prepare {0}. Try again.', [effect?.name])),
           ),
         );
       }
@@ -196,6 +198,7 @@ class _TransitionSheetState extends State<TransitionSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final value = widget.value;
     return ColoredBox(
       color: Colors.white,
@@ -241,7 +244,7 @@ class _TransitionSheetState extends State<TransitionSheet> {
                                   : AppColors.textDark,
                             ),
                             const SizedBox(width: 4),
-                            const Text(
+                            const AppText(
                               'Apply to all',
                               style: TextStyle(
                                 fontSize: 12,
@@ -283,7 +286,7 @@ class _TransitionSheetState extends State<TransitionSheet> {
             child: Row(
               children: [
                 const SizedBox(width: 16),
-                const Text('0.5s'),
+                const AppText('0.5s'),
                 Expanded(
                   child: Slider(
                     min: math.min(cutTransitionMinSeconds, widget.maxSeconds),
@@ -314,7 +317,7 @@ class _TransitionSheetState extends State<TransitionSheet> {
                 ),
                 SizedBox(
                   width: 48,
-                  child: Text('${value.seconds.toStringAsFixed(1)}s'),
+                  child: AppText(tr('{0}s', [value.seconds.toStringAsFixed(1)])),
                 ),
               ],
             ),

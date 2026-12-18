@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:upgrader/upgrader.dart';
 
 import '../core/app_navigator_key.dart';
+import '../l10n/app_localizations.dart';
 
 /// Reused across [MaterialApp] builder rebuilds so version checks are not reset.
 final Upgrader _forceUpdateUpgrader = createForceUpdateUpgrader();
@@ -104,8 +105,23 @@ class _SafeForceUpdateAlertState extends UpgradeAlertState {
 
 class _SkipNowUpgraderMessages extends UpgraderMessages {
   @override
-  String get buttonTitleLater => 'SKIP NOW';
+  String get title => tr('Update available');
 
   @override
-  String get buttonTitleUpdate => 'UPDATE NOW';
+  String get body => tr('A new version is available. Update to continue.');
+
+  @override
+  String get prompt => '';
+
+  @override
+  String get releaseNotes => tr('Release notes');
+
+  @override
+  String get buttonTitleIgnore => tr('Ignore');
+
+  @override
+  String get buttonTitleLater => tr('SKIP NOW');
+
+  @override
+  String get buttonTitleUpdate => tr('UPDATE NOW');
 }

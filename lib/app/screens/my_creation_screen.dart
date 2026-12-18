@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -43,16 +44,16 @@ class _MyCreationScreenState extends State<MyCreationScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete video?'),
+        title: const AppText('Delete video?'),
         content: Text(p.basename(file.path)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const AppText('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: const AppText('Delete'),
           ),
         ],
       ),
@@ -72,11 +73,12 @@ class _MyCreationScreenState extends State<MyCreationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Studio'),
+        title: const AppText('Studio'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () {
@@ -105,7 +107,7 @@ class _MyCreationScreenState extends State<MyCreationScreen> {
                             color: AppColors.textMuted,
                           ),
                           SizedBox(height: rs.h(12)),
-                          Text(
+                          AppText(
                             'No creations yet',
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
@@ -114,7 +116,7 @@ class _MyCreationScreenState extends State<MyCreationScreen> {
                             ),
                           ),
                           SizedBox(height: rs.h(4)),
-                          Text(
+                          AppText(
                             'Export a slideshow to see it here',
                             style: TextStyle(
                               fontSize: rs.sp(13),
@@ -196,7 +198,7 @@ class _MyCreationScreenState extends State<MyCreationScreen> {
                                                 fontSize: 12,
                                               ),
                                             ),
-                                            Text(
+                                            AppText(
                                               '${modified.day}/${modified.month}/${modified.year}',
                                               style: const TextStyle(
                                                 fontSize: 11,
@@ -221,11 +223,11 @@ class _MyCreationScreenState extends State<MyCreationScreen> {
                                         itemBuilder: (_) => const [
                                           PopupMenuItem(
                                             value: 'share',
-                                            child: Text('Share'),
+                                            child: AppText('Share'),
                                           ),
                                           PopupMenuItem(
                                             value: 'delete',
-                                            child: Text('Delete'),
+                                            child: AppText('Delete'),
                                           ),
                                         ],
                                       ),
@@ -300,6 +302,7 @@ class _VideoThumbState extends State<_VideoThumb> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final thumb = _thumb;
     if (thumb != null) {
       return Image.file(
@@ -352,6 +355,7 @@ class _PlayerPageState extends State<_PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(

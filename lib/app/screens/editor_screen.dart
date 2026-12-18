@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -384,7 +385,7 @@ class _EditorScreenState extends State<EditorScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Preview failed: $e')));
+          .showSnackBar(SnackBar(content: AppText(tr('Preview failed: {0}', [e]))));
     }
   }
 
@@ -407,7 +408,7 @@ class _EditorScreenState extends State<EditorScreen>
         final timelinePosition = previewDuration > 0
             ? pos / previewDuration * duration
             : pos;
-        return Text(
+        return AppText(
           '${_fmt(timelinePosition.clamp(0.0, duration).toDouble())} / '
           '${_fmt(duration)}',
           style: const TextStyle(
@@ -587,7 +588,7 @@ class _EditorScreenState extends State<EditorScreen>
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       const SnackBar(
-        content: Text('Draft saving...'),
+        content: AppText('Draft saving...'),
         duration: Duration(seconds: 30),
       ),
     );
@@ -598,7 +599,7 @@ class _EditorScreenState extends State<EditorScreen>
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('Draft saved'),
+          content: AppText('Draft saved'),
           duration: Duration(seconds: 2),
         ),
       );
@@ -607,7 +608,7 @@ class _EditorScreenState extends State<EditorScreen>
       if (!mounted) return;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
-        SnackBar(content: Text('Could not save draft: $e')),
+        SnackBar(content: AppText(tr('Could not save draft: {0}', [e]))),
       );
       setState(() => _savingDraft = false);
     }
@@ -1468,7 +1469,7 @@ class _EditorScreenState extends State<EditorScreen>
                             else
                               Icon(actions[i].icon, size: 26, color: color),
                             const SizedBox(height: 4),
-                            Text(
+                            AppText(
                               actions[i].label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1495,7 +1496,7 @@ class _EditorScreenState extends State<EditorScreen>
               child: SizedBox(
                 width: 38,
                 child: IconButton(
-                  tooltip: 'Back to editor tools',
+                  tooltip: tr('Back to editor tools'),
                   onPressed: _closeMusicTools,
                   icon: const Icon(
                     Icons.chevron_left_rounded,
@@ -1541,7 +1542,7 @@ class _EditorScreenState extends State<EditorScreen>
           ),
           SizedBox(
             width: 36,
-            child: Text(
+            child: AppText(
               '${volume.round()}',
               textAlign: TextAlign.right,
               style: const TextStyle(
@@ -1629,7 +1630,7 @@ class _EditorScreenState extends State<EditorScreen>
                               children: [
                                 Icon(actions[i].icon, size: 26, color: color),
                                 const SizedBox(height: 4),
-                                Text(
+                                AppText(
                                   actions[i].label,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -1658,7 +1659,7 @@ class _EditorScreenState extends State<EditorScreen>
               child: SizedBox(
                 width: 38,
                 child: IconButton(
-                  tooltip: 'Back to editor tools',
+                  tooltip: tr('Back to editor tools'),
                   onPressed: _closeEffectsTools,
                   icon: const Icon(
                     Icons.chevron_left_rounded,
@@ -1759,7 +1760,7 @@ class _EditorScreenState extends State<EditorScreen>
       case 'beatsync':
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('Beat-sync coming soon')));
+        ).showSnackBar(const SnackBar(content: AppText('Beat-sync coming soon')));
     }
   }
 
@@ -1816,7 +1817,7 @@ class _EditorScreenState extends State<EditorScreen>
                           SizedBox(
                             height: action.iconAsset == 'animation.png' ? 6 : 4,
                           ),
-                          Text(
+                          AppText(
                             action.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1843,7 +1844,7 @@ class _EditorScreenState extends State<EditorScreen>
               child: SizedBox(
                 width: 38,
                 child: IconButton(
-                  tooltip: 'Back to editor tools',
+                  tooltip: tr('Back to editor tools'),
                   onPressed: () {
                     setState(() {
                       _photoTool = null;
@@ -1990,7 +1991,7 @@ class _EditorScreenState extends State<EditorScreen>
                   ..hideCurrentSnackBar()
                   ..showSnackBar(
                     const SnackBar(
-                      content: Text('Background applied to all images'),
+                      content: AppText('Background applied to all images'),
                       duration: Duration(seconds: 2),
                     ),
                   );
@@ -2062,7 +2063,7 @@ class _EditorScreenState extends State<EditorScreen>
                   ..hideCurrentSnackBar()
                   ..showSnackBar(
                     const SnackBar(
-                      content: Text('Background applied to all images'),
+                      content: AppText('Background applied to all images'),
                       duration: Duration(seconds: 2),
                     ),
                   );
@@ -2113,13 +2114,13 @@ class _EditorScreenState extends State<EditorScreen>
           Row(
             children: [
               const Expanded(
-                child: Text(
+                child: AppText(
                   'Current Screen Duration',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
-              Text(
-                '${duration.toStringAsFixed(1)}s',
+              AppText(
+                tr('{0}s', [duration.toStringAsFixed(1)]),
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -2224,7 +2225,7 @@ class _EditorScreenState extends State<EditorScreen>
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Column(
                             children: [
-                              Text(
+                              AppText(
                                 category,
                                 style: TextStyle(
                                   fontSize: compact ? 13 : 15,
@@ -2258,7 +2259,7 @@ class _EditorScreenState extends State<EditorScreen>
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Column(
                             children: [
-                              Text(
+                              AppText(
                                 phase == _AnimationPhase.inAnimation
                                     ? 'In'
                                     : 'Out',
@@ -2357,7 +2358,7 @@ class _EditorScreenState extends State<EditorScreen>
                                 ),
                         ),
                       ),
-                      Text(
+                      AppText(
                         _animationLabel(animation, _animationPhase),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -2414,7 +2415,7 @@ class _EditorScreenState extends State<EditorScreen>
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
       child: Row(
         children: [
-          const SizedBox(width: 24, child: Text('In', style: labelStyle)),
+          const SizedBox(width: 24, child: AppText('In', style: labelStyle)),
           Expanded(
             child: _InOutDurationBar(
               maxSec: max,
@@ -2449,7 +2450,7 @@ class _EditorScreenState extends State<EditorScreen>
           ),
           const SizedBox(
             width: 28,
-            child: Text('Out', textAlign: TextAlign.right, style: labelStyle),
+            child: AppText('Out', textAlign: TextAlign.right, style: labelStyle),
           ),
         ],
       ),
@@ -2553,7 +2554,7 @@ class _EditorScreenState extends State<EditorScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
+                  AppText(
                     tab == _CanvasSheetTab.ratio ? 'Ratio' : 'Background',
                     style: TextStyle(
                       fontSize: compact ? 14 : 15,
@@ -2619,7 +2620,7 @@ class _EditorScreenState extends State<EditorScreen>
                 const SizedBox(height: 4),
                 selected
                     ? PrimaryGradientMask(
-                        child: Text(
+                        child: AppText(
                           preset.label,
                           style: TextStyle(
                             fontSize: 11,
@@ -2628,7 +2629,7 @@ class _EditorScreenState extends State<EditorScreen>
                           ),
                         ),
                       )
-                    : Text(
+                    : AppText(
                         preset.label,
                         style: const TextStyle(
                           fontSize: 11,
@@ -2675,7 +2676,7 @@ class _EditorScreenState extends State<EditorScreen>
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 16),
-          child: Text('Blur', style: labelStyle),
+          child: AppText('Blur', style: labelStyle),
         ),
         const SizedBox(height: 6),
         SizedBox(
@@ -2712,7 +2713,7 @@ class _EditorScreenState extends State<EditorScreen>
         const SizedBox(height: 8),
         Padding(
           padding: const EdgeInsets.only(left: 16),
-          child: Text('Color', style: labelStyle),
+          child: AppText('Color', style: labelStyle),
         ),
         const SizedBox(height: 6),
         SizedBox(
@@ -2833,7 +2834,7 @@ class _EditorScreenState extends State<EditorScreen>
             child: SizedBox(
               width: 68,
               child: Center(
-                child: Text(
+                child: AppText(
                   option.label,
                   style: TextStyle(
                     fontSize: 12,
@@ -2927,6 +2928,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final project = context.watch<SlideshowProject>();
     final (ow, oh) = project.outputSize;
     final aspect = ow / oh;
@@ -2953,7 +2955,7 @@ class _EditorScreenState extends State<EditorScreen>
         // Keep preview fixed; text sheet / keyboard overlay instead of resizing body.
         resizeToAvoidBottomInset: false,
         appBar: AppBar(
-          title: const Text('Editor'),
+          title: const AppText('Editor'),
           automaticallyImplyLeading: false,
           leading: _navbarToolActive
               ? null
@@ -3109,7 +3111,7 @@ class _EditorScreenState extends State<EditorScreen>
                                                   );
                                                 }
                                                 return const Center(
-                                                  child: Text(
+                                                  child: AppText(
                                                     'No preview',
                                                     style: TextStyle(
                                                       color: Colors.white54,
@@ -3267,8 +3269,8 @@ class _EditorScreenState extends State<EditorScreen>
                                                 : null,
                                           ),
                                           const SizedBox(height: 12),
-                                          Text(
-                                            'Exporting ${(project.processProgress * 100).toInt()}%',
+                                          AppText(
+                                            tr('Exporting {0}%', [(project.processProgress * 100).toInt()]),
                                             style: const TextStyle(
                                               color: Colors.white,
                                             ),
@@ -3705,7 +3707,7 @@ class _EditorScreenState extends State<EditorScreen>
     required bool starting,
   }) {
     if (project.photos.isEmpty) {
-      return const Center(child: Text('Add photos to use animations'));
+      return const Center(child: AppText('Add photos to use animations'));
     }
     if (_globalAnimationCategory == 'Trending') {
       return _videoRevealPanel(project, starting: starting);
@@ -3769,7 +3771,7 @@ class _EditorScreenState extends State<EditorScreen>
                   ),
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                const AppText(
                   'None',
                   maxLines: 1,
                   textAlign: TextAlign.center,
@@ -3813,7 +3815,7 @@ class _EditorScreenState extends State<EditorScreen>
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
+              AppText(
                 anim.name,
                 maxLines: 1,
                 textAlign: TextAlign.center,
@@ -3862,7 +3864,7 @@ class _EditorScreenState extends State<EditorScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not load ${anim.name}: $e')),
+        SnackBar(content: AppText(tr('Could not load {0}: {1}', [anim.name, e]))),
       );
     }
   }
@@ -4085,7 +4087,7 @@ class _MusicEditSheetState extends State<_MusicEditSheet> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        AppText(
           label,
           style: const TextStyle(
             fontSize: 13,
@@ -4263,6 +4265,7 @@ class _MusicEditSheetState extends State<_MusicEditSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final music = widget.project.music;
     if (music == null) {
       return const SizedBox.shrink();
@@ -4446,6 +4449,7 @@ class _MusicCollapsedLineState extends State<_MusicCollapsedLine> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final music = widget.project.music;
     if (music == null) return const SizedBox.shrink();
 
@@ -4636,6 +4640,7 @@ class _SelectedPhotoClipState extends State<_SelectedPhotoClip> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final clipW = _duration * widget.pixelsPerSecond;
     final totalW = clipW + _SelectedPhotoClip.handleW * 2;
     final thumbH = widget.height - _shellPadV * 2;
@@ -4693,8 +4698,8 @@ class _SelectedPhotoClipState extends State<_SelectedPhotoClip> {
                               gradient: AppColors.primaryGradient,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: Text(
-                              '${_duration.toStringAsFixed(1)}s',
+                            child: AppText(
+                              tr('{0}s', [_duration.toStringAsFixed(1)]),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
@@ -4945,6 +4950,7 @@ class _MusicTimelineLaneState extends State<_MusicTimelineLane> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final music = widget.project.music;
     if (music == null) return const SizedBox.shrink();
 
@@ -5100,6 +5106,7 @@ class _EffectCollapsedLineState extends State<_EffectCollapsedLine> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final project = widget.project;
     final videoDur = project.estimatedDurationSec;
     final ranges = <(double, double)>[];
@@ -5367,7 +5374,7 @@ class _EffectTimelineLaneState extends State<_EffectTimelineLane> {
               ),
             ),
             Expanded(
-              child: Text(
+              child: AppText(
                 effect.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -5386,6 +5393,7 @@ class _EffectTimelineLaneState extends State<_EffectTimelineLane> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final effect = widget.project.selectedOverlayEffect;
     if (effect == null || !widget.project.isEffectOverlayEnabled) {
       return const SizedBox.shrink();
@@ -5626,6 +5634,7 @@ class _LiveEffectOverlayLayerState extends State<_LiveEffectOverlayLayer> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     if (!_ready || !_visible || _frames.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -5656,6 +5665,7 @@ class _SlideshowStickerLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return AnimatedBuilder(
       animation: project,
       builder: (context, _) {
@@ -5896,6 +5906,7 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final selected = widget.project.music;
     final isLocal = _source == _MusicSourceTab.local;
     final tracks = isLocal
@@ -6034,6 +6045,7 @@ class _MusicSourceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final fg = selected ? Colors.white : AppColors.textDark;
     return Material(
       color: Colors.transparent,
@@ -6053,7 +6065,7 @@ class _MusicSourceButton extends StatelessWidget {
               children: [
                 Image.asset(image, color: fg, width: 24),
                 const SizedBox(width: 6),
-                Text(
+                AppText(
                   label,
                   style: TextStyle(
                     color: fg,
@@ -6085,6 +6097,7 @@ class _MusicThumbTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
@@ -6117,7 +6130,7 @@ class _MusicThumbTile extends StatelessWidget {
             const SizedBox(height: 6),
             selected
                 ? PrimaryGradientMask(
-                    child: Text(
+                    child: AppText(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -6128,7 +6141,7 @@ class _MusicThumbTile extends StatelessWidget {
                       ),
                     ),
                   )
-                : Text(
+                : AppText(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -6161,6 +6174,7 @@ class _SlideTransitions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final options = SlideTransitionOption.all;
     final selectedId = junctionIndex == null
         ? project.selectedSlideTransition.id
@@ -6190,7 +6204,7 @@ class _SlideTransitions extends StatelessWidget {
                 ..hideCurrentSnackBar()
                 ..showSnackBar(
                   const SnackBar(
-                    content: Text(
+                    content: AppText(
                       'A slide effect is already rendering. Please wait.',
                     ),
                     duration: Duration(seconds: 2),
@@ -6282,7 +6296,7 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
         widget.onPreviewLoading(false);
         setState(() => _downloadingId = null);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not download ${effect.name}')),
+          SnackBar(content: AppText(tr('Could not download {0}', [effect.name]))),
         );
         return;
       }
@@ -6295,6 +6309,7 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final effects = EffectsCatalogApi.all;
     final selected = widget.project.selectedOverlayEffect;
     return ColoredBox(
@@ -6440,6 +6455,7 @@ class _EffectLoopPreviewState extends State<_EffectLoopPreview> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final c = _controller;
     if (widget.playing && _ready && c != null && c.value.isInitialized) {
       return FittedBox(
@@ -6473,6 +6489,7 @@ class _FramePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final frames = FrameAsset.all;
     return ListView.separated(
       scrollDirection: Axis.horizontal,
@@ -6564,7 +6581,7 @@ class _FramePanel extends StatelessWidget {
             const SizedBox(height: 2),
             selected
                 ? PrimaryGradientMask(
-                    child: Text(
+                    child: AppText(
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -6575,7 +6592,7 @@ class _FramePanel extends StatelessWidget {
                       ),
                     ),
                   )
-                : Text(
+                : AppText(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -6599,6 +6616,7 @@ class _RatioPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -6618,7 +6636,7 @@ class _RatioPanel extends StatelessWidget {
             child: SizedBox(
               width: 72,
               child: Center(
-                child: Text(
+                child: AppText(
                   a.label,
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
@@ -6641,6 +6659,7 @@ class _BgPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -6668,7 +6687,7 @@ class _BgPanel extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(bg.label, style: const TextStyle(fontSize: 11)),
+              AppText(bg.label, style: const TextStyle(fontSize: 11)),
             ],
           ),
         );
@@ -6699,6 +6718,7 @@ class _TextPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Column(
@@ -6706,7 +6726,7 @@ class _TextPanel extends StatelessWidget {
           TextField(
             controller: controller,
             decoration: InputDecoration(
-              hintText: 'Add text overlay…',
+              hintText: tr('Add text overlay…'),
               filled: true,
               fillColor: AppColors.surfaceAlt,
               border: OutlineInputBorder(
@@ -6762,7 +6782,7 @@ class _TextPanel extends StatelessWidget {
                   }
                   onApplied();
                 },
-                child: const Text('Clear text'),
+                child: const AppText('Clear text'),
               ),
             ],
           ),
@@ -6809,14 +6829,15 @@ class _TitleCardPanelState extends State<_TitleCardPanel> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Column(
         children: [
           TextField(
             controller: _title,
-            decoration: const InputDecoration(
-              labelText: 'Title',
+            decoration:  InputDecoration(
+              labelText: tr('Title'),
               isDense: true,
               border: OutlineInputBorder(),
             ),
@@ -6824,8 +6845,8 @@ class _TitleCardPanelState extends State<_TitleCardPanel> {
           const SizedBox(height: 8),
           TextField(
             controller: _subtitle,
-            decoration: const InputDecoration(
-              labelText: 'Subtitle',
+            decoration:  InputDecoration(
+              labelText: tr('Subtitle'),
               isDense: true,
               border: OutlineInputBorder(),
             ),
@@ -6852,7 +6873,7 @@ class _TitleCardPanelState extends State<_TitleCardPanel> {
               const SizedBox(width: 8),
               TextButton(
                 onPressed: widget.onClear,
-                child: const Text('Remove'),
+                child: const AppText('Remove'),
               ),
             ],
           ),
@@ -7125,6 +7146,7 @@ class _LiveClipPreviewState extends State<_LiveClipPreview>
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -7374,6 +7396,7 @@ class _MotionThumbState extends State<_MotionThumb>
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
@@ -7609,6 +7632,7 @@ class _InOutDurationBarState extends State<_InOutDurationBar> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -7725,6 +7749,7 @@ class _DurationArrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Container(
       width: 22,
       height: 22,
@@ -8003,6 +8028,7 @@ class _ApplyAllIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return const CustomPaint(
       size: Size(22, 22),
       painter: _ApplyAllIconPainter(),

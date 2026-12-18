@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -71,7 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not open draft: $e')));
+            .showSnackBar(SnackBar(content: AppText(tr('Could not open draft: {0}', [e]))));
       }
       return;
     }
@@ -83,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Could not open draft: $e')));
+          .showSnackBar(SnackBar(content: AppText(tr('Could not open draft: {0}', [e]))));
     }
   }
 
@@ -91,16 +92,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete?'),
+        title: const AppText('Delete?'),
         content: Text(draft.displayTitle),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const AppText('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: const AppText('Delete'),
           ),
         ],
       ),
@@ -116,11 +117,12 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$label — coming soon')));
+        .showSnackBar(SnackBar(content: AppText(tr('{0} — coming soon', [tr(label)]))));
   }
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     final topInset = MediaQuery.paddingOf(context).top;
     final visibleDrafts = _drafts.take(3).toList();
@@ -161,7 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text(
+                                          AppText(
                                             'Photo & Video Editor',
                                             style: TextStyle(
                                               fontSize: rs.sp(22),
@@ -171,7 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                             ),
                                           ),
                                           SizedBox(height: rs.h(4)),
-                                          Text(
+                                          AppText(
                                             'make your photo alive',
                                             style: TextStyle(
                                               fontSize: rs.sp(13),
@@ -221,8 +223,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   children: [
                                     Expanded(
                                       child: _HomeCtaButton(
-                                        backgroundAsset:
-                                            'assets/images/slideshowbutton.svg',
+                                        label: 'Slideshow',
+                                        colors: const [Color(0xFFFFD547), Color(0xFFFF4B00)],
                                         iconAsset:
                                             'assets/images/slideshow.png',
                                         onTap: () => context.push('/gallery'),
@@ -231,8 +233,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                     SizedBox(width: rs.w(12)),
                                     Expanded(
                                       child: _HomeCtaButton(
-                                        backgroundAsset:
-                                            'assets/images/videobutton.svg',
+                                        label: 'Video',
+                                        colors: const [Color(0xFFFF8DEB), Color(0xFFF000E5)],
                                         iconAsset: 'assets/images/studio.png',
                                         iconWidth: rs.w(78),
                                         iconTop: -rs.h(30),
@@ -256,7 +258,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ),
                                     ),
                                     SizedBox(width: rs.w(8)),
-                                    Text(
+                                    AppText(
                                       'Quick Tools',
                                       style: TextStyle(
                                         fontSize: rs.sp(18),
@@ -292,7 +294,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               SizedBox(width: rs.w(8)),
-                              Text(
+                              AppText(
                                 'Drafts',
                                 style: TextStyle(
                                   fontSize: rs.sp(18),
@@ -310,7 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   tapTargetSize:
                                       MaterialTapTargetSize.shrinkWrap,
                                 ),
-                                child: Text(
+                                child: AppText(
                                   'View All >',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w600,
@@ -336,7 +338,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                Text(
+                                AppText(
                                   'No drafts yet',
                                   style: TextStyle(
                                     color: AppColors.textDark,
@@ -344,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                Text(
+                                AppText(
                                   'Your saved projects will appear here',
                                   style: TextStyle(
                                     color: AppColors.textMuted,
@@ -384,17 +386,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// PNG background (label baked in) + decorative 3D icon overlapping top-right.
+/// Translatable title over the gradient card; artwork remains independent of text.
 class _HomeCtaButton extends StatelessWidget {
   const _HomeCtaButton({
-    required this.backgroundAsset,
+    required this.label,
+    required this.colors,
     required this.iconAsset,
     required this.onTap,
     this.iconWidth = 64,
     this.iconTop = -24,
   });
 
-  final String backgroundAsset;
+  final String label;
+  final List<Color> colors;
   final String iconAsset;
   final VoidCallback onTap;
   final double iconWidth;
@@ -402,6 +406,7 @@ class _HomeCtaButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     return Material(
       color: Colors.transparent,
@@ -417,12 +422,35 @@ class _HomeCtaButton extends StatelessWidget {
               Positioned.fill(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(rs.r(16)),
-                  child: SvgPicture.asset(backgroundAsset, fit: BoxFit.fill),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: colors,
+                      ),
+                    ),
+                    child: CustomPaint(painter: _HomeCardAccentPainter()),
+                  ),
                 ),
               ),
-              Positioned(
+              PositionedDirectional(
+                start: rs.w(12),
+                end: rs.w(12),
+                bottom: rs.h(18),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AppText(label, style: TextStyle(
+                      fontSize: rs.sp(21), fontWeight: FontWeight.w700, color: Colors.white,
+                    )),
+                  ),
+                ),
+              ),
+              PositionedDirectional(
                 top: iconTop,
-                right: -rs.w(2),
+                end: -rs.w(2),
                 child: Image.asset(
                   iconAsset,
                   width: iconWidth,
@@ -436,6 +464,22 @@ class _HomeCtaButton extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HomeCardAccentPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white.withValues(alpha: 0.12);
+    canvas.drawCircle(Offset.zero, size.height * 0.35, paint);
+    final wave = Path()
+      ..moveTo(size.width * 0.25, size.height)
+      ..lineTo(size.width * 0.6, size.height * 0.82)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(wave, paint);
+  }
+  @override
+  bool shouldRepaint(covariant _HomeCardAccentPainter oldDelegate) => false;
 }
 
 class _QuickToolsGrid extends StatelessWidget {
@@ -454,6 +498,7 @@ class _QuickToolsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     return GridView.builder(
       padding: EdgeInsets.all(0),
@@ -492,6 +537,7 @@ class _QuickToolTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     final radius = rs.r(24);
     final borderW = rs.r(1.6);
@@ -543,7 +589,7 @@ class _QuickToolTile extends StatelessWidget {
                     height: rs.r(70),
                   ),
                 ),
-                Text(
+                AppText(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -583,8 +629,9 @@ class _DraftTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
-    final stamp = DateFormat('yyyy-MM-dd HH:mm').format(draft.updatedAt);
+    final stamp = DateFormat.yMd(AppLocaleController.instance.locale.toString()).add_Hm().format(draft.updatedAt);
     final thumb = draft.thumbPath;
     final thumbSize = rs.r(64);
 
@@ -634,15 +681,15 @@ class _DraftTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    'Last update $stamp',
+                  AppText(
+                    tr('Last update {0}', [stamp]),
                     style: const TextStyle(
                       fontSize: 11,
                       color: Color(0xFF9E9E9E),
                     ),
                   ),
-                  Text(
-                    '${draft.photoCount} ${draft.isVideo ? 'videos' : 'photos'} · ${_fmtDuration(draft.durationSec)}',
+                  AppText(
+                    '${mediaCount(draft.photoCount, video: draft.isVideo)} · ${_fmtDuration(draft.durationSec)}',
                     style: const TextStyle(
                       fontSize: 11,
                       color: Color(0xFF9E9E9E),
@@ -657,7 +704,7 @@ class _DraftTile extends StatelessWidget {
                 if (v == 'delete') onDelete();
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'delete', child: Text('Delete')),
+                PopupMenuItem(value: 'delete', child: AppText('Delete')),
               ],
             ),
           ],

@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -136,7 +137,7 @@ class _VideoStickerSheetState extends State<VideoStickerSheet> {
       if (mounted && generation == _generation) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Could not load sticker. Tap to retry.'),
+            content: AppText('Could not load sticker. Tap to retry.'),
           ),
         );
       }
@@ -169,7 +170,7 @@ class _VideoStickerSheetState extends State<VideoStickerSheet> {
           children: [
             Icon(Icons.not_interested_rounded, color: AppColors.textMuted),
             SizedBox(height: 4),
-            Text('None', style: TextStyle(fontSize: 11)),
+            AppText('None', style: TextStyle(fontSize: 11)),
           ],
         ),
       ),
@@ -200,7 +201,7 @@ class _VideoStickerSheetState extends State<VideoStickerSheet> {
           leading: _none(),
           trailing: snapshot.hasError
               ? IconButton(
-                  tooltip: 'Retry stickers',
+                  tooltip: tr('Retry stickers'),
                   icon: const Icon(Icons.refresh),
                   onPressed: () =>
                       setState(() => _catalog = widget.watchRemote()),
@@ -240,6 +241,7 @@ class _VideoStickerSheetState extends State<VideoStickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Material(
       color: Colors.white,
       child: Column(
@@ -307,6 +309,7 @@ class _RemoteThumbnailState extends State<_RemoteThumbnail> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return Semantics(
       label: widget.sticker.name,
       child: Stack(

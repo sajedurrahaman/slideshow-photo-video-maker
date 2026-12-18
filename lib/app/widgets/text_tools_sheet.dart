@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -152,6 +153,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return AnimatedBuilder(
       animation: Listenable.merge([widget.project, widget.focusNode]),
       builder: (context, _) {
@@ -207,7 +209,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
               ),
               decoration: InputDecoration(
                 isDense: true,
-                hintText: 'Enter text',
+                hintText: tr('Enter text'),
                 hintStyle: const TextStyle(
                   color: AppColors.textMuted,
                   fontWeight: FontWeight.w500,
@@ -257,7 +259,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
               onPressed: _onCheck,
               icon: const Icon(Icons.check_rounded, size: 28),
               color: Colors.black87,
-              tooltip: 'Done',
+              tooltip: tr('Done'),
             ),
         ],
       ),
@@ -267,7 +269,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
   Widget _mainTabs() {
     Widget tab(TextToolsMainTab t, String label) {
       final on = _mainTab == t;
-      final title = Text(
+      final title = AppText(
         label,
         textAlign: TextAlign.center,
         style: TextStyle(
@@ -393,7 +395,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
                         horizontal: 14,
                         vertical: 8,
                       ),
-                      child: Text(
+                      child: AppText(
                         _subLabel(s),
                         style: TextStyle(
                           color: _colorSub == s
@@ -629,7 +631,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
               width: 72,
               child: Row(
                 children: [
-                  Text(
+                  AppText(
                     label,
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
@@ -740,7 +742,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
 
   Widget _strokeModeGlyph({required bool doubleMode}) {
     if (!doubleMode) {
-      return const Text(
+      return const AppText(
         'A',
         style: TextStyle(
           fontSize: 13,
@@ -755,7 +757,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Text(
+          AppText(
             'A',
             style: TextStyle(
               fontSize: 13,
@@ -766,7 +768,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
                 ..color = Colors.black87,
             ),
           ),
-          Text(
+          AppText(
             'A',
             style: TextStyle(
               fontSize: 13,
@@ -777,7 +779,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
                 ..color = Colors.white,
             ),
           ),
-          const Text(
+          const AppText(
             'A',
             style: TextStyle(
               fontSize: 13,
@@ -941,7 +943,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
                   child: _squareToggle(
                     selected: (o?.textCase ?? TextCaseMode.none) == c,
                     onTap: () => _patch((cur) => cur.copyWith(textCase: c)),
-                    child: Text(
+                    child: AppText(
                       switch (c) {
                         TextCaseMode.none => '⊘',
                         TextCaseMode.sentence => 'Aa',
@@ -1019,7 +1021,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
       children: [
         SizedBox(
           width: 72,
-          child: Text(
+          child: AppText(
             label,
             style: const TextStyle(
               fontWeight: FontWeight.w700,
@@ -1043,7 +1045,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
         children: [
           const SizedBox(
             width: 72,
-            child: Text(
+            child: AppText(
               'Curve',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             ),
@@ -1093,7 +1095,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
                 HapticFeedback.selectionClick();
                 onChanged(0);
               },
-              child: Text(
+              child: AppText(
                 '$value',
                 textAlign: TextAlign.right,
                 style: TextStyle(
@@ -1122,7 +1124,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
         children: [
           SizedBox(
             width: 72,
-            child: Text(
+            child: AppText(
               label,
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             ),
@@ -1149,7 +1151,7 @@ class _TextToolsSheetState extends State<TextToolsSheet> {
           ),
           SizedBox(
             width: 36,
-            child: Text(
+            child: AppText(
               '$value',
               textAlign: TextAlign.right,
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
@@ -1299,6 +1301,7 @@ class _LiveTextOverlaysLayerState extends State<LiveTextOverlaysLayer> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return AnimatedBuilder(
       animation: widget.project,
       builder: (context, _) {

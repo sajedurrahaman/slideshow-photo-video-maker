@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -117,7 +118,7 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
       builder: (tabContext) => Semantics(
         selected: selected,
         child: IconButton(
-          tooltip: label,
+          tooltip: tr(label),
           onPressed: () {
             _browse(id);
             Scrollable.ensureVisible(
@@ -147,7 +148,7 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
       return Row(
         children: [
           IconButton(
-            tooltip: 'Close emoji search',
+            tooltip: tr('Close emoji search'),
             icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
             onPressed: () => _browse(active),
           ),
@@ -156,8 +157,8 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
               autofocus: true,
               onChanged: (value) => _browse(active, query: value),
               style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(
-                hintText: 'Search emojis',
+              decoration:  InputDecoration(
+                hintText: tr('Search emojis'),
                 isDense: true,
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.symmetric(vertical: 7),
@@ -173,7 +174,7 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
         TextButton.icon(
           onPressed: () => _browse(active, query: ''),
           icon: const Icon(Icons.search_rounded, size: 19),
-          label: const Text('Search'),
+          label: const AppText('Search'),
           style: TextButton.styleFrom(
             foregroundColor: AppColors.textDark,
             backgroundColor: AppColors.surfaceAlt,
@@ -215,7 +216,7 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
           children: [
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(
+              child: AppText(
                 base.name,
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontWeight: FontWeight.w600),
@@ -288,7 +289,7 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: AppText(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -302,7 +303,7 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
                 TextButton.icon(
                   onPressed: widget.onClear,
                   icon: const Icon(Icons.not_interested_rounded, size: 14),
-                  label: const Text('None'),
+                  label: const AppText('None'),
                   style: TextButton.styleFrom(
                     minimumSize: const Size(0, 26),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -319,7 +320,7 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
         Expanded(
           child: items.isEmpty
               ? Center(
-                  child: Text(
+                  child: AppText(
                     query.isNotEmpty
                         ? 'No matching emojis'
                         : 'No recent emojis',
@@ -346,6 +347,7 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return StreamBuilder<EmojiCatalog>(
       stream: _catalog,
       builder: (context, snapshot) {
@@ -358,7 +360,7 @@ class _VideoEmojiPickerState extends State<VideoEmojiPicker> {
         return Center(
           child: TextButton.icon(
             icon: const Icon(Icons.refresh),
-            label: const Text('Retry emojis'),
+            label: const AppText('Retry emojis'),
             onPressed: () => setState(() => _catalog = widget.watch()),
           ),
         );
@@ -391,12 +393,13 @@ class _EmojiTileState extends State<_EmojiTile> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return FutureBuilder<Uint8List>(
       future: _bytes,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return IconButton(
-            tooltip: 'Retry ${widget.item.name}',
+            tooltip: tr('Retry {0}', [widget.item.name]),
             icon: const Icon(Icons.refresh, size: 18),
             onPressed: () => setState(() => _bytes = widget.load(widget.item)),
           );

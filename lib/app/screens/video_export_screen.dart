@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -113,7 +114,7 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
           if (!mounted || !_exporting) return;
           setState(() {
             _progress = progress;
-            _status = 'Encoding video… ${(progress * 100).toInt()}%';
+            _status = tr('Encoding video… {0}%', [(progress * 100).toInt()]);
           });
         },
       );
@@ -186,17 +187,18 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final rs = AppResponsive.of(context);
     if (widget.request == null) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text('Export'),
+          title: const AppText('Export'),
           leading: IconButton(
             icon: const Icon(Icons.close),
             onPressed: _close,
           ),
         ),
-        body: const Center(child: Text('Nothing to export')),
+        body: const Center(child: AppText('Nothing to export')),
       );
     }
     return PopScope(
@@ -208,7 +210,7 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
-          title: const Text('Export'),
+          title: const AppText('Export'),
           leading: IconButton(
             icon: const Icon(Icons.close),
             onPressed: _close,
@@ -225,7 +227,7 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
                       if (!_started) ...[
                         Align(
                           alignment: Alignment.centerLeft,
-                          child: Text(
+                          child: AppText(
                             'Resolution',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -247,7 +249,7 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
                                     padding: EdgeInsets.symmetric(
                                       vertical: rs.h(14),
                                     ),
-                                    child: Text(
+                                    child: AppText(
                                       q.label,
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
@@ -304,7 +306,7 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
                                           ),
                                         ),
                                         const SizedBox(height: 16),
-                                        Text(
+                                        AppText(
                                           _status ?? 'Working…',
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w600,
@@ -317,7 +319,7 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
                                           color: AppColors.danger,
                                         ),
                                         const SizedBox(height: 12),
-                                        Text(
+                                        AppText(
                                           _error!,
                                           textAlign: TextAlign.center,
                                         ),
@@ -335,7 +337,7 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
                           ),
                         ),
                         if (_output != null) ...[
-                          Text(
+                          AppText(
                             _status ?? 'Saved to Studio',
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
@@ -361,7 +363,7 @@ class _VideoExportScreenState extends State<VideoExportScreen> {
                                     );
                                   },
                                   icon: const Icon(Icons.share_outlined),
-                                  label: const Text('Share'),
+                                  label: const AppText('Share'),
                                 ),
                               ),
                               const SizedBox(width: 12),

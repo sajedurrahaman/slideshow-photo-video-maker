@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -45,7 +46,7 @@ class VideoCatalogHeader extends StatelessWidget {
               children: [
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
+                  child: AppText(
                     tabs[i],
                     style: TextStyle(
                       fontSize: 14,
@@ -79,7 +80,7 @@ class VideoCatalogHeader extends StatelessWidget {
     child: Row(
       children: [
         IconButton(
-          tooltip: 'Cancel',
+          tooltip: tr('Cancel'),
           onPressed: onCancel,
           padding: EdgeInsets.zero,
           icon: const Icon(Icons.close, size: 21),
@@ -88,13 +89,13 @@ class VideoCatalogHeader extends StatelessWidget {
         const Spacer(),
         if (onExpand != null)
           IconButton(
-            tooltip: expanded ? 'Collapse' : 'Expand',
+            tooltip: tr(expanded ? 'Collapse' : 'Expand'),
             onPressed: onExpand,
             padding: EdgeInsets.zero,
             icon: Icon(expanded ? Icons.expand_more : Icons.expand_less),
           ),
         IconButton(
-          tooltip: 'Apply',
+          tooltip: tr('Apply'),
           onPressed: onConfirm,
           padding: EdgeInsets.zero,
           color: AppColors.primary,
@@ -179,7 +180,7 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Could not save bookmarks on this device.'),
+              content: AppText('Could not save bookmarks on this device.'),
             ),
           );
         }
@@ -214,14 +215,14 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 isDense: true,
-                hintText: 'Search ${widget.noun}s',
+                hintText: tr('Search ${widget.noun}s'),
                 border: InputBorder.none,
               ),
               onChanged: (text) => _browse(first, search: text),
             ),
           ),
           IconButton(
-            tooltip: 'Close search',
+            tooltip: tr('Close search'),
             onPressed: () => _browse(first),
             padding: EdgeInsets.zero,
             icon: const Icon(Icons.close, size: 18),
@@ -232,13 +233,13 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
     return Row(
       children: [
         IconButton(
-          tooltip: 'Search ${widget.noun}s',
+          tooltip: tr('Search ${widget.noun}s'),
           icon: const Icon(Icons.search, size: 20),
           onPressed: () => _browse(first, search: ''),
           padding: EdgeInsets.zero,
         ),
         IconButton(
-          tooltip: 'Bookmarks',
+          tooltip: tr('Bookmarks'),
           padding: EdgeInsets.zero,
           icon: Icon(
             category == 'Bookmarks' ? Icons.bookmark : Icons.bookmark_outline,
@@ -260,7 +261,7 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
                       vertical: 0,
                     ),
                     child: Center(
-                      child: Text(
+                      child: AppText(
                         name,
                         style: TextStyle(
                           fontSize: 12,
@@ -284,6 +285,7 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final all = widget.collections[first]!;
     final search = query?.trim().toLowerCase();
     final items = search != null
@@ -306,10 +308,10 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
         Expanded(
           child: count == 0
               ? Center(
-                  child: Text(
+                  child: AppText(
                     query == null
-                        ? 'Long press a ${widget.noun} to bookmark it'
-                        : 'No matching ${widget.noun}s',
+                        ? tr('Long press a ${widget.noun} to bookmark it')
+                        : tr('No matching ${widget.noun}s'),
                     style: const TextStyle(fontSize: 12),
                   ),
                 )
@@ -381,7 +383,7 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
                                 color: selected
                                     ? AppColors.primarySoft
                                     : AppColors.surfaceAlt,
-                                child: Text(
+                                child: AppText(
                                   widget.labelOf(item),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,

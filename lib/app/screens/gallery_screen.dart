@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -176,10 +177,10 @@ class _GalleryScreenState extends State<GalleryScreen> {
         if (_selectedIds.length >= _maxSelectable) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
+              content: AppText(
                 _maxSelectable <= 0
-                    ? 'Timeline is full (max ${AppConstants.maxPhotos})'
-                    : 'Max $_maxSelectable more photo(s)',
+                    ? tr('Timeline is full (max {0})', [AppConstants.maxPhotos])
+                    : tr('Max {0} more photo(s)', [_maxSelectable]),
               ),
             ),
           );
@@ -214,12 +215,12 @@ class _GalleryScreenState extends State<GalleryScreen> {
     if (_orderedIds.length < _minSelectable) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
+          content: AppText(
             widget.videoMode
                 ? 'Select at least 1 video'
                 : widget.insertMode
                 ? 'Select at least 1 photo'
-                : 'Select at least ${AppConstants.minPhotos} photos',
+                : tr('Select at least {0} photos', [AppConstants.minPhotos]),
           ),
         ),
       );
@@ -248,7 +249,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
         if (paths.isEmpty) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not load selected videos')),
+            const SnackBar(content: AppText('Could not load selected videos')),
           );
           return;
         }
@@ -275,7 +276,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
       if (photos.length < _minSelectable) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not load selected photos')),
+          const SnackBar(content: AppText('Could not load selected photos')),
         );
         return;
       }
@@ -294,7 +295,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Could not open editor: $e')));
+          .showSnackBar(SnackBar(content: AppText(tr('Could not open editor: {0}', [e]))));
     } finally {
       if (mounted) setState(() => _continuing = false);
     }
@@ -346,6 +347,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final count = _selectedIds.length;
     return Scaffold(
       backgroundColor: Colors.white,
@@ -374,7 +376,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
-                child: Text(_albumTitle, overflow: TextOverflow.ellipsis),
+                child: Text(_currentAlbum == null || _currentAlbum!.isAll ? tr('Recent') : _albumTitle, overflow: TextOverflow.ellipsis),
               ),
               AnimatedRotation(
                 turns: _showAlbumPicker ? 0.5 : 0,
@@ -388,7 +390,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 12, top: 10, bottom: 9),
             child: TealPillButton(
-              label: count > 0 ? 'Next($count)' : 'Next',
+              label: count > 0 ? tr('Next ({0})', [count]) : tr('Next'),
               enabled: !_continuing,
               onPressed: _continue,
             ),
@@ -410,15 +412,15 @@ class _GalleryScreenState extends State<GalleryScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(_error!, textAlign: TextAlign.center),
+                              AppText(_error!, textAlign: TextAlign.center),
                               const SizedBox(height: 16),
                               FilledButton(
                                 onPressed: () => PhotoManager.openSetting(),
-                                child: const Text('Open Settings'),
+                                child: const AppText('Open Settings'),
                               ),
                               TextButton(
                                 onPressed: _load,
-                                child: const Text('Retry'),
+                                child: const AppText('Retry'),
                               ),
                             ],
                           ),
@@ -477,7 +479,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                     children: [
                       const Padding(
                         padding: EdgeInsets.fromLTRB(14, 8, 14, 6),
-                        child: Text(
+                        child: AppText(
                           'Multiple clips for better effect',
                           style: TextStyle(
                             fontSize: 12,
@@ -572,6 +574,7 @@ class _AlbumFolderList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return ListView.separated(
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: albums.length,
@@ -591,7 +594,7 @@ class _AlbumFolderList extends StatelessWidget {
                   child: selected
                       ? PrimaryGradientMask(
                           child: Text(
-                            album.name,
+                            album.path.isAll ? tr('Recent') : album.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -602,7 +605,7 @@ class _AlbumFolderList extends StatelessWidget {
                           ),
                         )
                       : Text(
-                          album.name,
+                          album.path.isAll ? tr('Recent') : album.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -613,7 +616,7 @@ class _AlbumFolderList extends StatelessWidget {
                         ),
                 ),
                 const SizedBox(width: 12),
-                Text(
+                AppText(
                   '${album.count}',
                   style: const TextStyle(
                     fontSize: 15,
@@ -668,6 +671,7 @@ class _AlbumCoverThumbState extends State<_AlbumCoverThumb> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
@@ -734,6 +738,7 @@ class _ThumbTileState extends State<_ThumbTile> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return GestureDetector(
       onTap: widget.onTap,
       child: PrimarySelectedBorder(
@@ -835,6 +840,7 @@ class _TrayThumbState extends State<_TrayThumb> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     return SizedBox(
       width: 56,
       height: 56,

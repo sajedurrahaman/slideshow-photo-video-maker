@@ -1,3 +1,4 @@
+import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -62,6 +63,7 @@ class _VideoCanvasState extends State<VideoCanvas> {
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.of(context);
     final progress = widget.diamondProgress;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -111,7 +113,7 @@ class _VideoCanvasState extends State<VideoCanvas> {
               top: 8,
               left: 4,
               right: 4,
-              child: Text(
+              child: AppText(
                 'Pinch to resize · Double tap to reset',
                 textAlign: TextAlign.center,
                 style: TextStyle(
