@@ -215,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ),
                                   ],
                                 ),
-                                SizedBox(height: rs.h(24)),
+                                SizedBox(height: rs.h(36)),
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
