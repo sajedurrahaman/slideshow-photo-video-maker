@@ -530,16 +530,19 @@ class _QuickToolTile extends StatelessWidget {
               vertical: rs.h(4),
             ),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
+              spacing: 0,
               children: [
-                SvgPicture.asset(
-                  image,
-                  fit: BoxFit.contain,
-                  width: rs.r(52),
-                  height: rs.r(48),
+                // Reduce the SVG's bottom whitespace before the label.
+                Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: 0.85,
+                  child: SvgPicture.asset(
+                    image,
+                    fit: BoxFit.fill,
+                    width: rs.r(70),
+                    height: rs.r(70),
+                  ),
                 ),
-                SizedBox(height: rs.h(1)),
                 Text(
                   label,
                   maxLines: 1,

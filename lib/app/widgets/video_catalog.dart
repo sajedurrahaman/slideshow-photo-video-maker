@@ -29,6 +29,7 @@ class VideoCatalogHeader extends StatelessWidget {
     final selected = index == i;
     return Semantics(
       selected: selected,
+
       button: true,
       child: InkWell(
         onTap: () {
@@ -37,6 +38,7 @@ class VideoCatalogHeader extends StatelessWidget {
         },
         child: SizedBox(
           width: 72,
+
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -54,7 +56,7 @@ class VideoCatalogHeader extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 1),
                 Container(
                   width: 28,
                   height: 2,
@@ -73,7 +75,7 @@ class VideoCatalogHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 36,
+    height: 28,
     child: Row(
       children: [
         IconButton(
@@ -253,7 +255,10 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
                 InkWell(
                   onTap: () => _browse(name),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 0,
+                    ),
                     child: Center(
                       child: Text(
                         name,
@@ -297,7 +302,7 @@ class _VideoCatalogState<T> extends State<VideoCatalog<T>> {
     final current = widget.selectedId;
     return Column(
       children: [
-        SizedBox(height: 34, child: _categories()),
+        SizedBox(height: 30, child: _categories()),
         Expanded(
           child: count == 0
               ? Center(
