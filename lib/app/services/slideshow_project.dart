@@ -267,6 +267,29 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
   String? selectedFrameAsset;
   double slideDurationSec = AppConstants.defaultDurationSec;
   MusicTrack? music;
+  final List<MusicTrack> splitMusicClips = [];
+
+  List<MusicTrack> get allMusicClips => [
+    if (music != null) music!,
+    ...splitMusicClips,
+  ];
+
+  /// Adjacent split pieces from one source can be rendered as one input.
+  MusicTrack? get mergedMusicForExport {
+    final clips = allMusicClips;
+    if (clips.isEmpty) return null;
+    if (clips.length == 1) return clips.first;
+    final ordered = [...clips]..sort((a, b) => a.timelineStartSec.compareTo(b.timelineStartSec));
+    final first = ordered.first;
+    final last = ordered.last;
+    return first.copyWith(
+      timelineEndSec: last.timelineEndSec,
+      clearTimelineEnd: last.timelineEndSec == null,
+      clipEndSec: last.clipEndSec,
+      clearClipEnd: last.clipEndSec == null,
+      fadeOut: last.fadeOut,
+    );
+  }
 
   /// Device imports shown under the Local music tab.
   final List<MusicTrack> localMusicTracks = [];
@@ -627,6 +650,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     selectedFrameAsset = null;
     slideDurationSec = AppConstants.defaultDurationSec;
     music = null;
+    splitMusicClips.clear();
     localMusicTracks.clear();
     aspectRatio = AspectPreset.square;
     exportQuality = ExportQuality.p720;
@@ -752,12 +776,9 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
       map['videoGrade'] as Map<String, dynamic>?,
     );
 
-    final musicMap = map['music'] as Map<String, dynamic>?;
-    if (musicMap == null) {
-      music = null;
-    } else {
+    MusicTrack readMusic(Map<String, dynamic> musicMap) {
       final durationMs = musicMap['durationMs'] as int?;
-      music = MusicTrack(
+      return MusicTrack(
         path: musicMap['path'] as String,
         title: musicMap['title'] as String? ?? 'Music',
         duration: durationMs == null
@@ -773,6 +794,21 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
         fadeIn: musicMap['fadeIn'] as bool? ?? false,
         fadeOut: musicMap['fadeOut'] as bool? ?? false,
       );
+    }
+    final musicMaps = (map['musicClips'] as List?)
+        ?.whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    if (musicMaps != null) {
+      final clips = musicMaps.map(readMusic).toList();
+      music = clips.isEmpty ? null : clips.first;
+      splitMusicClips
+        ..clear()
+        ..addAll(clips.skip(1));
+    } else {
+      final musicMap = map['music'] as Map<String, dynamic>?;
+      music = musicMap == null ? null : readMusic(musicMap);
+      splitMusicClips.clear();
     }
 
     final effectId = map['overlayEffectId'] as String?;
@@ -2413,8 +2449,18 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     return vol;
   }
 
+  MusicTrack? _musicClipAt(double videoSec) {
+    for (final clip in allMusicClips) {
+      final end = clip.timelineEndSec ?? estimatedDurationSec;
+      if (videoSec >= clip.timelineStartSec && videoSec < end) {
+        return mergedMusicForExport;
+      }
+    }
+    return null;
+  }
+
   Future<void> _applyPreviewMusicVolume(double videoSec) async {
-    final m = music;
+    final m = _musicClipAt(videoSec);
     final player = _previewMusic;
     if (m == null || player == null) return;
     try {
@@ -2426,7 +2472,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     double videoSec, {
     bool forceSeek = true,
   }) async {
-    final m = music;
+    final m = _musicClipAt(videoSec);
     if (m == null) {
       await _stopPreviewMusic();
       return;
@@ -3008,6 +3054,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
   }
 
   void setMusic(MusicTrack? track) {
+    splitMusicClips.clear();
     music = track?.copyWith(
       timelineStartSec: 0,
       clearTimelineEnd: true,
@@ -3028,6 +3075,7 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
     if (!localMusicTracks.any((t) => t.path == track.path)) {
       localMusicTracks.add(track);
     }
+    splitMusicClips.clear();
     music = track.copyWith(
       timelineStartSec: 0,
       clearTimelineEnd: true,
@@ -3065,8 +3113,60 @@ class SlideshowProject extends ChangeNotifier implements TextOverlayHost {
 
   void setMusicVolume(int volume) {
     if (music == null) return;
-    music = music!.copyWith(volume: volume.clamp(0, 100));
+    final v = volume.clamp(0, 100);
+    music = music!.copyWith(volume: v);
+    for (var i = 0; i < splitMusicClips.length; i++) {
+      splitMusicClips[i] = splitMusicClips[i].copyWith(volume: v);
+    }
     notifyListeners();
+  }
+
+  /// Divide the clip under [timelineSec] into two adjacent source-preserving
+  /// pieces. Returns false when the playhead is too close to either edge.
+  bool splitMusicAt(double timelineSec) {
+    final clips = allMusicClips;
+    final index = clips.indexWhere((clip) {
+      final end = clip.timelineEndSec ?? estimatedDurationSec;
+      return timelineSec >= clip.timelineStartSec + 0.5 &&
+          timelineSec <= end - 0.5;
+    });
+    if (index < 0) return false;
+    final clip = clips[index];
+    final clipEnd = clip.timelineEndSec ?? estimatedDurationSec;
+    final sourceDuration = clip.duration == null
+        ? null
+        : clip.duration!.inMilliseconds / 1000.0;
+    final sourceEnd = clip.clipEndSec ?? sourceDuration;
+    final sourceLength = sourceEnd == null
+        ? null
+        : math.max(0.1, sourceEnd - clip.clipStartSec);
+    final sourceAtSplit = clip.clipStartSec +
+        (sourceLength == null
+            ? timelineSec - clip.timelineStartSec
+            : (timelineSec - clip.timelineStartSec) % sourceLength);
+    final left = clip.copyWith(
+      timelineEndSec: timelineSec,
+      clipEndSec: sourceAtSplit,
+      fadeOut: false,
+    );
+    final right = clip.copyWith(
+      timelineStartSec: timelineSec,
+      timelineEndSec: clipEnd,
+      clipStartSec: sourceAtSplit,
+      clipEndSec: sourceEnd,
+      clearClipEnd: sourceEnd == null,
+      fadeIn: false,
+    );
+    if (index == 0) {
+      music = left;
+      splitMusicClips.insert(0, right);
+    } else {
+      splitMusicClips[index - 1] = left;
+      splitMusicClips.insert(index, right);
+    }
+    if (isPreviewPlaying) unawaited(_startPreviewMusicAt(previewPositionSec));
+    notifyListeners();
+    return true;
   }
 
   /// Places music on the video timeline: plays from [startSec] to [endSec].

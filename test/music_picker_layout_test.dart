@@ -29,6 +29,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(tester.getTopLeft(find.text('My Music')).dx, lessThan(40));
+    expect(tester.getTopLeft(find.text('Local')).dx, lessThan(180));
     final grid = tester.widget<GridView>(find.byType(GridView));
     expect(grid.scrollDirection, Axis.vertical);
     expect(find.text('Popular Beat'), findsOneWidget);
@@ -46,9 +48,6 @@ void main() {
     await tester.tap(find.text('Local'));
     await tester.pumpAndSettle();
     expect(find.text('Local Song'), findsOneWidget);
-    await tester.tap(find.text('Extract').first);
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.add), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

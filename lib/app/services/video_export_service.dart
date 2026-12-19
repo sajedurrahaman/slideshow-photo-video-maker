@@ -82,6 +82,7 @@ class VideoExportRequest {
     required this.aspectRatio,
     required this.grade,
     this.music,
+    this.musicClips = const [],
     this.stickers = const [],
   });
 
@@ -89,6 +90,10 @@ class VideoExportRequest {
   final double aspectRatio;
   final VideoGrade grade;
   final MusicTrack? music;
+  final List<MusicTrack> musicClips;
+
+  List<MusicTrack> get allMusicClips =>
+      musicClips.isNotEmpty ? musicClips : [?music];
   final List<VideoExportSticker> stickers;
 
   double get durationSec {
@@ -165,6 +170,7 @@ List<String> planVideoExportArguments({
   required List<bool> clipHasAudio,
   required String outputPath,
   String? musicFilePath,
+  List<String> musicFilePaths = const [],
   List<String> stickerFilePaths = const [],
 }) {
   if (request.clips.isEmpty) {
@@ -209,10 +215,13 @@ List<String> planVideoExportArguments({
     args.addAll(['-i', stickerFilePaths[i]]);
   }
 
-  int? musicInput;
-  if (musicFilePath != null) {
-    musicInput = args.where((a) => a == '-i').length;
-    args.addAll(['-stream_loop', '-1', '-i', musicFilePath]);
+  final paths = musicFilePaths.isNotEmpty
+      ? musicFilePaths
+      : [?musicFilePath];
+  final musicInputs = <int>[];
+  for (final path in paths) {
+    musicInputs.add(args.where((a) => a == '-i').length);
+    args.addAll(['-stream_loop', '-1', '-i', path]);
   }
 
   for (var i = 0; i < request.clips.length; i++) {
@@ -322,12 +331,17 @@ List<String> planVideoExportArguments({
   }
 
   var outAudio = audioLabel;
-  if (musicInput != null && request.music != null) {
+  if (musicInputs.isNotEmpty && request.allMusicClips.isNotEmpty) {
+    final count = math.min(musicInputs.length, request.allMusicClips.length);
+    final mixInputs = StringBuffer('[$audioLabel]');
+    for (var i = 0; i < count; i++) {
+      filters.add(
+        '[${musicInputs[i]}:a]${_musicAudioFilter(request.allMusicClips[i], request.durationSec)}[msc$i]',
+      );
+      mixInputs.write('[msc$i]');
+    }
     filters.add(
-      '[$musicInput:a]${_musicAudioFilter(request.music!, request.durationSec)}[msc]',
-    );
-    filters.add(
-      '[$audioLabel][msc]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]',
+      '${mixInputs}amix=inputs=${count + 1}:duration=first:dropout_transition=0:normalize=0[aout]',
     );
     outAudio = 'aout';
   } else if (outAudio != 'aout') {
@@ -391,12 +405,11 @@ class VideoExportService {
       hasAudio.add(await _hasAudio(clip.path));
     }
 
-    String? musicPath;
-    final music = request.music;
-    if (music != null) {
-      musicPath = music.isAsset
+    final musicPaths = <String>[];
+    for (final music in request.allMusicClips) {
+      musicPaths.add(music.isAsset
           ? await _copyAssetToTemp(music.path)
-          : music.path;
+          : music.path);
     }
 
     final stickerPaths = <String>[];
@@ -427,13 +440,13 @@ class VideoExportService {
         clips: request.clips,
         aspectRatio: request.aspectRatio,
         grade: request.grade,
-        music: musicPath == null ? null : music,
+        musicClips: request.allMusicClips,
         stickers: stickers,
       ),
       quality: quality,
       clipHasAudio: hasAudio,
       outputPath: output.path,
-      musicFilePath: musicPath,
+      musicFilePaths: musicPaths,
       stickerFilePaths: stickerPaths,
     );
 

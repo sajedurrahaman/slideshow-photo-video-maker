@@ -21,6 +21,7 @@ import '../core/constants/app_constants.dart';
 import '../core/responsive/app_responsive.dart';
 import '../core/theme/app_theme.dart';
 import '../models/models.dart';
+import '../models/music_timeline.dart';
 import '../models/video_grade.dart';
 import '../models/video_reveal_anim.dart';
 import '../services/effect_overlay_service.dart';
@@ -371,15 +372,28 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   /// Committed music on the timeline (after Music ✓).
   MusicTrack? _music;
+  /// Other committed clips; [_music] is the clip selected for editing.
+  final List<MusicTrack> _otherMusicTracks = [];
+  bool _addingMusic = false;
+  MusicTrack? _bgmTrack;
+  bool _autoBgmSyncing = false;
+  Future<void> _bgmSyncQueue = Future<void>.value();
+  int _bgmSyncRequest = 0;
+
+  List<MusicTrack> get _allMusicTracks => [
+    ?_music,
+    ..._otherMusicTracks,
+  ]..sort((a, b) => a.timelineStartSec.compareTo(b.timelineStartSec));
 
   /// Draft selection while the Music picker is open (audition only).
   MusicTrack? _musicDraft;
   final List<MusicTrack> _localMusicTracks = [];
 
-  /// Don't steal Android audio focus from [VideoPlayer] (or video pauses).
+  /// VideoPlayer uses `mixWithOthers`, so the music player can activate the
+  /// audio session and still mix with the source video's soundtrack.
   final AudioPlayer _bgmPlayer = AudioPlayer(
     handleInterruptions: false,
-    handleAudioSessionActivation: false,
+    handleAudioSessionActivation: true,
   );
   String? _bgmPath;
   bool _musicToolsOpen = false;
@@ -631,9 +645,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           );
         }),
       );
-    final music = draft['music'];
-    if (music is Map) {
-      _music = MusicTrack(
+    MusicTrack readMusic(Map music) => MusicTrack(
         path: music['path'] as String? ?? '',
         title: music['title'] as String? ?? '',
         isAsset: music['isAsset'] == true,
@@ -645,6 +657,15 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         fadeIn: music['fadeIn'] == true,
         fadeOut: music['fadeOut'] == true,
       );
+    final savedMusicClips = draft['musicClips'];
+    if (savedMusicClips is List) {
+      final restored = savedMusicClips.whereType<Map>().map(readMusic).toList();
+      if (restored.isNotEmpty) {
+        _music = restored.first;
+        _otherMusicTracks.addAll(restored.skip(1));
+      }
+    } else if (draft['music'] is Map) {
+      _music = readMusic(draft['music'] as Map);
     }
     final effectId = draft['overlayEffectId'] as String?;
     _overlayEffect = EffectsCatalogApi.byId(effectId);
@@ -853,20 +874,21 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       'wheelX': _savedGrade.wheel.dx,
       'wheelY': _savedGrade.wheel.dy,
     },
-    'music': _music == null
-        ? null
-        : {
-            'path': _music!.path,
-            'title': _music!.title,
-            'isAsset': _music!.isAsset,
-            'volume': _music!.volume,
-            'timelineStartSec': _music!.timelineStartSec,
-            'timelineEndSec': _music!.timelineEndSec,
-            'clipStartSec': _music!.clipStartSec,
-            'clipEndSec': _music!.clipEndSec,
-            'fadeIn': _music!.fadeIn,
-            'fadeOut': _music!.fadeOut,
-          },
+    'musicClips': [
+      for (final track in _allMusicTracks)
+        {
+          'path': track.path,
+          'title': track.title,
+          'isAsset': track.isAsset,
+          'volume': track.volume,
+          'timelineStartSec': track.timelineStartSec,
+          'timelineEndSec': track.timelineEndSec,
+          'clipStartSec': track.clipStartSec,
+          'clipEndSec': track.clipEndSec,
+          'fadeIn': track.fadeIn,
+          'fadeOut': track.fadeOut,
+        },
+    ],
   };
 
   Future<void> _saveVideoDraftAndLeave() async {
@@ -1067,7 +1089,12 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     String path, {
     Duration warmAt = Duration.zero,
   }) async {
-    final player = VideoPlayerController.file(File(path));
+    // The preview video and the editor's separate BGM player must share audio
+    // output. Do not let VideoPlayer claim exclusive audio focus on Android.
+    final player = VideoPlayerController.file(
+      File(path),
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
     try {
       await player.initialize().timeout(const Duration(seconds: 8));
       if (mounted && player.value.isInitialized) {
@@ -1450,10 +1477,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
     // Stop BGM once playhead leaves the music window / hits video end.
     if (_music != null && (_playing || _bgmPlayer.playing)) {
-      final (tStart, tEnd) = _musicTimelineRange();
       final g = _globalPositionSec;
-      if (g < tStart || g >= tEnd || g >= _totalDurationSec - 0.04) {
+      final active = _musicAt(g);
+      if (active == null || g >= _totalDurationSec - 0.04) {
         unawaited(_pauseBgm());
+      } else if (_playing &&
+          !_autoBgmSyncing &&
+          (!identical(active, _bgmTrack) || !_bgmPlayer.playing)) {
+        _autoBgmSyncing = true;
+        unawaited(_syncBgmToPlayhead().whenComplete(() {
+          _autoBgmSyncing = false;
+        }));
       }
     }
 
@@ -2555,7 +2589,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       }
       if (t == VideoEditorTool.music && !closing) {
         _musicToolsOpen = false;
-        _musicDraft = _music;
+        _addingMusic = false;
+        _musicDraft = null;
       }
       if (closing && t == VideoEditorTool.music) {
         _musicDraft = null;
@@ -3141,7 +3176,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       clips: clips,
       aspectRatio: _aspectPreset?.ratio ?? _originalRatio,
       grade: _filterSheetOpen ? _draftGrade : _savedGrade,
-      music: _music,
+      musicClips: _allMusicTracks,
       stickers: [
         for (final sticker in _placedStickers) ?_exportSticker(sticker),
       ],
@@ -3198,15 +3233,18 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   Future<void> _pauseBgm() async {
+    _bgmSyncRequest++;
     try {
       await _bgmPlayer.pause();
     } catch (_) {}
   }
 
   Future<void> _stopBgm() async {
+    _bgmSyncRequest++;
     try {
       await _bgmPlayer.stop();
     } catch (_) {}
+    _bgmTrack = null;
   }
 
   /// Music window on the project timeline: [start, end).
@@ -3218,6 +3256,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final end = (m.timelineEndSec ?? total).clamp(start + 0.1, total);
     return (start, end);
   }
+
+  MusicTrack? _musicAt(double second) =>
+      musicClipAt(_allMusicTracks, second, _totalDurationSec);
 
   /// Probe file/asset length so the lane matches real music duration.
   Future<double?> _probeMusicDurationSec(MusicTrack track) async {
@@ -3259,20 +3300,53 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     const minLen = 0.5;
     final s = start.clamp(0.0, total - minLen);
     final e = end.clamp(s + minLen, total);
-    setState(() {
-      _music = m.copyWith(timelineStartSec: s, timelineEndSec: e);
-    });
+    try {
+      final result = insertMusicClip(
+        clips: _otherMusicTracks,
+        incoming: m.copyWith(timelineStartSec: s, timelineEndSec: e),
+        timelineDuration: total,
+      );
+      setState(() {
+        _music = result.inserted;
+        _otherMusicTracks
+          ..clear()
+          ..addAll(result.clips.where((track) => !identical(track, result.inserted)));
+        _bgmTrack = null;
+      });
+    } on StateError {
+      // Keep the previous range when there is no room at the drop point.
+    }
   }
 
   /// Mix committed music with video. Timeline longer than clip → loop.
-  Future<void> _syncBgmToPlayhead({bool forceSeek = true}) async {
+  Future<void> _syncBgmToPlayhead({bool forceSeek = true}) {
+    final request = ++_bgmSyncRequest;
     final gen = _playToggleGen;
-    final m = _music;
+    final videoSec = _globalPositionSec;
+    final task = _bgmSyncQueue.then((_) async {
+      if (!mounted || request != _bgmSyncRequest || gen != _playToggleGen) {
+        return;
+      }
+      await _syncBgmAt(videoSec, forceSeek, gen, request);
+    });
+    _bgmSyncQueue = task.catchError((Object error, StackTrace stackTrace) {
+      debugPrint('Could not sync video editor music: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    });
+    return task;
+  }
+
+  Future<void> _syncBgmAt(
+    double videoSec,
+    bool forceSeek,
+    int gen,
+    int request,
+  ) async {
+    final m = _musicAt(videoSec);
     if (m == null || _stoppedAtClipEnd) {
       await _pauseBgm();
       return;
     }
-    final videoSec = _globalPositionSec;
     final total = _totalDurationSec;
     if (videoSec >= total - 0.04) {
       await _pauseBgm();
@@ -3292,7 +3366,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         }
         _bgmPath = m.path;
       }
-      if (!mounted || gen != _playToggleGen) return;
+      if (!mounted ||
+          gen != _playToggleGen ||
+          request != _bgmSyncRequest) {
+        return;
+      }
       final clipStart = m.clipStartSec;
       final sourceDur = m.duration?.inMilliseconds != null
           ? m.duration!.inMilliseconds / 1000.0
@@ -3315,19 +3393,30 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         vol = math.min(vol, target * (remain / fadeDur).clamp(0.0, 1.0));
       }
       await _bgmPlayer.setVolume(vol);
-      if (!mounted || gen != _playToggleGen) return;
+      if (!mounted ||
+          gen != _playToggleGen ||
+          request != _bgmSyncRequest) {
+        return;
+      }
       // Loop the source clip when the timeline window is longer (CapCut).
       final audioSec = clipStart + (into % clipLen);
-      if (forceSeek || !_bgmPlayer.playing) {
+      if (forceSeek || !_bgmPlayer.playing || !identical(_bgmTrack, m)) {
         await _bgmPlayer.seek(
           Duration(milliseconds: (audioSec * 1000).round()),
         );
       }
+      _bgmTrack = m;
       if (mounted && gen == _playToggleGen && !_bgmPlayer.playing) {
-        unawaited(_bgmPlayer.play().onError((_, _) {}));
+        unawaited(
+          _bgmPlayer.play().onError((error, stackTrace) {
+            debugPrint('Could not play video editor music: $error');
+            debugPrintStack(stackTrace: stackTrace);
+          }),
+        );
       }
-    } catch (_) {
-      // Preview still works if BGM fails.
+    } catch (error, stackTrace) {
+      debugPrint('Could not load video editor music: $error');
+      debugPrintStack(stackTrace: stackTrace);
     }
   }
 
@@ -3335,6 +3424,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   void _cancelMusicPicker() {
     setState(() {
       _musicDraft = null;
+      _addingMusic = false;
       _tool = null;
     });
   }
@@ -3343,8 +3433,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   Future<void> _confirmMusicPicker() async {
     final draft = _musicDraft;
     final total = _totalDurationSec;
-    MusicTrack? committed;
-    if (draft != null) {
+    final unchanged = !_addingMusic && identical(draft, _music);
+    ({List<MusicTrack> clips, MusicTrack inserted})? result;
+    if (draft != null && !unchanged) {
       final probed = await _probeMusicDurationSec(draft);
       if (!mounted) return;
       final musicDur =
@@ -3352,27 +3443,49 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             0.5,
             36000.0,
           );
-      // From video start: lane length = min(music, video).
-      final end = math.min(total, musicDur).toDouble();
-      committed = draft.copyWith(
+      final start = _addingMusic ? _globalPositionSec : (_music?.timelineStartSec ?? 0);
+      final end = math.min(total, start + musicDur).toDouble();
+      final incoming = draft.copyWith(
         duration: probed != null
             ? Duration(milliseconds: (probed * 1000).round())
             : draft.duration,
-        timelineStartSec: 0,
+        timelineStartSec: start,
         timelineEndSec: end,
         clipStartSec: 0,
         clearClipEnd: true,
       );
+      try {
+        result = insertMusicClip(
+          clips: _addingMusic ? _allMusicTracks : _otherMusicTracks,
+          incoming: incoming,
+          timelineDuration: total,
+        );
+      } on StateError {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: AppText('Move the playhead to an empty music position.')),
+        );
+        return;
+      }
     }
     setState(() {
-      _music = committed;
+      if (result != null) {
+        final committed = result;
+        _music = committed.inserted;
+        _otherMusicTracks
+          ..clear()
+          ..addAll(committed.clips.where((track) => !identical(track, committed.inserted)));
+      } else if (!_addingMusic && !unchanged) {
+        _music = _otherMusicTracks.isEmpty ? null : _otherMusicTracks.removeLast();
+      }
       _musicDraft = null;
+      _addingMusic = false;
       _bgmPath = null;
+      _bgmTrack = null;
       _tool = null;
       _musicToolsOpen = true;
       _musicVolumeOpen = false;
       _musicEditOpen = false;
-      _musicTrackSelected = committed != null;
+      _musicTrackSelected = _music != null;
       _effectsToolsOpen = false;
       _selectedClipIndex = null;
     });
@@ -3391,12 +3504,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   Future<void> _clearCommittedMusic() async {
     setState(() {
-      _music = null;
+      _music = _otherMusicTracks.isEmpty ? null : _otherMusicTracks.removeLast();
       _musicDraft = null;
-      _musicTrackSelected = false;
+      _musicTrackSelected = _music != null;
       _musicVolumeOpen = false;
       _musicEditOpen = false;
       _bgmPath = null;
+      _bgmTrack = null;
     });
     await _stopBgm();
   }
@@ -3410,11 +3524,24 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     );
     final start = updated.timelineStartSec.clamp(0.0, total);
     final end = math.min(total, start + clipLen).toDouble();
-    setState(() {
-      _music = updated.copyWith(timelineStartSec: start, timelineEndSec: end);
-      _musicEditOpen = false;
-      _bgmPath = null;
-    });
+    try {
+      final result = insertMusicClip(
+        clips: _otherMusicTracks,
+        incoming: updated.copyWith(timelineStartSec: start, timelineEndSec: end),
+        timelineDuration: total,
+      );
+      setState(() {
+        _music = result.inserted;
+        _otherMusicTracks
+          ..clear()
+          ..addAll(result.clips.where((track) => !identical(track, result.inserted)));
+        _musicEditOpen = false;
+        _bgmPath = null;
+        _bgmTrack = null;
+      });
+    } on StateError {
+      return;
+    }
     unawaited(_stopBgm());
   }
 
@@ -3422,8 +3549,19 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     if (!_musicTrackSelected && id != 'add') return;
     switch (id) {
       case 'add':
+        setState(() {
+          _addingMusic = true;
+          _musicVolumeOpen = false;
+          _musicEditOpen = false;
+          _musicToolsOpen = false;
+          _musicDraft = null;
+          _tool = VideoEditorTool.music;
+        });
+        unawaited(_pausePreview());
+        return;
       case 'replace':
         setState(() {
+          _addingMusic = false;
           _musicVolumeOpen = false;
           _musicEditOpen = false;
           _musicToolsOpen = false;
@@ -3431,6 +3569,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           _tool = VideoEditorTool.music;
         });
         unawaited(_pausePreview());
+        return;
+      case 'split':
+        _splitMusicAtPlayhead();
         return;
       case 'volume':
         setState(() {
@@ -3449,6 +3590,63 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         unawaited(_clearCommittedMusic());
         return;
     }
+  }
+
+  void _splitMusicAtPlayhead() {
+    final selected = _music;
+    if (selected == null) return;
+    final splitSec = _scrubPositionSec ?? _globalPositionSec;
+    final (start, end) = _musicTimelineRange(selected);
+    if (splitSec < start + 0.5 || splitSec > end - 0.5) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: AppText(
+            'Move the playhead inside the selected music clip to split it.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final sourceEnd = selected.clipEndSec ??
+        (selected.duration?.inMilliseconds.toDouble() ?? 0) / 1000.0;
+    final sourceAtSplit = selected.clipStartSec + splitSec - start;
+    if (sourceEnd > 0 && sourceAtSplit >= sourceEnd - 0.05) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: AppText('The music clip is too short to split here.'),
+        ),
+      );
+      return;
+    }
+
+    final left = selected.copyWith(
+      timelineEndSec: splitSec,
+      clipEndSec: sourceAtSplit,
+      fadeOut: false,
+    );
+    final right = selected.copyWith(
+      timelineStartSec: splitSec,
+      clipStartSec: sourceAtSplit,
+      fadeIn: false,
+    );
+    unawaited(_pausePreview());
+    unawaited(_pauseBgm());
+    setState(() {
+      _music = left;
+      _otherMusicTracks
+        ..removeWhere((track) => identical(track, selected))
+        ..add(right);
+      _musicToolsOpen = true;
+      _musicTrackSelected = true;
+      _musicVolumeOpen = false;
+      _musicEditOpen = false;
+      _bgmPath = null;
+      _bgmTrack = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: AppText('Music split into two clips.')),
+    );
   }
 
   /// Fills the already-sized video frame (native aspect, CapCut contain).
@@ -4255,8 +4453,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     );
   }
 
-  void _selectMusicTrack() {
+  void _selectMusicTrack([MusicTrack? track]) {
     setState(() {
+      if (track != null && _music != null && !identical(track, _music)) {
+        if (_otherMusicTracks.remove(track)) {
+          _otherMusicTracks.add(_music!);
+          _music = track;
+        }
+      }
       _musicToolsOpen = true;
       _musicTrackSelected = true;
       _musicVolumeOpen = false;
@@ -4278,31 +4482,54 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }) {
     final music = _music;
     if (music == null) return const SizedBox.shrink();
-    return _VideoMusicTimelineLane(
-      music: music,
-      videoDur: _totalDurationSec,
-      width: width,
-      height: height,
-      leftPad: leftPad,
-      stripController: _stripController,
-      pixelsPerSecond: pps,
-      selected: _musicTrackSelected || _musicToolsOpen,
-      labelSize: rs.sp(11),
-      onSelect: _selectMusicTrack,
-      onCommitRange: _commitMusicTimelineRange,
-      onScrollTimeline: _scrollStripByDx,
-      onDragStart: () => setState(() => _musicTrimDragging = true),
-      onDragEnd: () => setState(() => _musicTrimDragging = false),
+    Widget lane(MusicTrack track, {required bool selected, required bool showBackground}) =>
+        _VideoMusicTimelineLane(
+          key: ValueKey(track),
+          music: track,
+          videoDur: _totalDurationSec,
+          width: width,
+          height: height,
+          leftPad: leftPad,
+          stripController: _stripController,
+          pixelsPerSecond: pps,
+          selected: selected,
+          showBackground: showBackground,
+          labelSize: rs.sp(11),
+          onSelect: () => _selectMusicTrack(track),
+          onCommitRange: (start, end) {
+            if (!identical(track, _music)) _selectMusicTrack(track);
+            _commitMusicTimelineRange(start, end);
+          },
+          onScrollTimeline: _scrollStripByDx,
+          onDragStart: () => setState(() => _musicTrimDragging = true),
+          onDragEnd: () => setState(() => _musicTrimDragging = false),
+        );
+    return Stack(
+      children: [
+        for (var i = 0; i < _otherMusicTracks.length; i++)
+          lane(_otherMusicTracks[i], selected: false, showBackground: i == 0),
+        lane(
+          music,
+          selected: _musicTrackSelected || _musicToolsOpen,
+          showBackground: _otherMusicTracks.isEmpty,
+        ),
+      ],
     );
   }
 
-  /// Slideshow music tools: Back · Add · Replace · Edit · Volume.
+  /// Music tools: Back · Add · Replace · Split · Edit · Volume.
   Widget _buildMusicEditorToolbar(AppResponsive rs) {
     final active = _musicTrackSelected;
     final actions =
         <({String id, String label, String? asset, IconData? icon})>[
           (id: 'add', label: 'Add', asset: 'add_music.png', icon: null),
           (id: 'replace', label: 'Replace', asset: 'replace.png', icon: null),
+          (
+            id: 'split',
+            label: 'Split',
+            asset: null,
+            icon: Icons.content_cut_rounded,
+          ),
           (id: 'edit', label: 'Edit', asset: 'edit.png', icon: null),
           (id: 'volume', label: 'Volume', asset: 'volume.png', icon: null),
           (id: 'delete', label: 'Delete', asset: 'delete.png', icon: null),
@@ -6890,6 +7117,7 @@ class _VideoEffectTimelineLaneState extends State<_VideoEffectTimelineLane> {
 
 class _VideoMusicTimelineLane extends StatefulWidget {
   const _VideoMusicTimelineLane({
+    super.key,
     required this.music,
     required this.videoDur,
     required this.width,
@@ -6898,6 +7126,7 @@ class _VideoMusicTimelineLane extends StatefulWidget {
     required this.stripController,
     required this.pixelsPerSecond,
     required this.selected,
+    required this.showBackground,
     required this.labelSize,
     required this.onSelect,
     required this.onCommitRange,
@@ -6914,6 +7143,7 @@ class _VideoMusicTimelineLane extends StatefulWidget {
   final ScrollController stripController;
   final double pixelsPerSecond;
   final bool selected;
+  final bool showBackground;
   final double labelSize;
   final VoidCallback onSelect;
   final void Function(double start, double end) onCommitRange;
@@ -7154,7 +7384,7 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Positioned(
+          if (widget.showBackground) Positioned(
             left: trackLeft,
             width: trackWidth,
             top: 2,

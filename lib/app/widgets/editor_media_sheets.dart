@@ -225,7 +225,7 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
         child: Column(
           children: [
             SizedBox(
-              height: 44,
+              height: 30,
               child: Row(
                 children: [
                   IconButton(
@@ -248,43 +248,48 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _MusicSourceButton(
-                      label: 'My Music',
-                      selected: _source == _MusicSourceTab.myMusic,
-                      onTap: () async {
-                        if (_source == _MusicSourceTab.myMusic) return;
-                        await _stopPreview();
-                        if (!mounted) return;
-                        setState(() => _source = _MusicSourceTab.myMusic);
-                      },
-                    ),
-                    const SizedBox(width: 28),
-                    _MusicSourceButton(
-                      label: 'Local',
-                      selected: isLocal,
-                      onTap: () async {
-                        if (_source == _MusicSourceTab.local) return;
-                        await _stopPreview();
-                        if (!mounted) return;
-                        setState(() => _source = _MusicSourceTab.local);
-                      },
-                    ),
-                    const SizedBox(width: 28),
-                    _MusicSourceButton(
-                      label: 'Extract',
-                      selected: isExtract,
-                      onTap: () async {
-                        if (isExtract) return;
-                        await _stopPreview();
-                        if (!mounted) return;
-                        setState(() => _source = _MusicSourceTab.extract);
-                      },
-                    ),
-                  ],
+              child: SizedBox(
+                width: double.infinity,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _MusicSourceButton(
+                        label: 'My Music',
+                        selected: _source == _MusicSourceTab.myMusic,
+                        onTap: () async {
+                          if (_source == _MusicSourceTab.myMusic) return;
+                          await _stopPreview();
+                          if (!mounted) return;
+                          setState(() => _source = _MusicSourceTab.myMusic);
+                        },
+                      ),
+                      const SizedBox(width: 28),
+                      _MusicSourceButton(
+                        label: 'Local',
+                        selected: isLocal,
+                        onTap: () async {
+                          if (_source == _MusicSourceTab.local) return;
+                          await _stopPreview();
+                          if (!mounted) return;
+                          setState(() => _source = _MusicSourceTab.local);
+                        },
+                      ),
+                      const SizedBox(width: 28),
+                      // _MusicSourceButton(
+                      //   label: 'Extract',
+                      //   selected: isExtract,
+                      //   onTap: () async {
+                      //     if (isExtract) return;
+                      //     await _stopPreview();
+                      //     if (!mounted) return;
+                      //     setState(() => _source = _MusicSourceTab.extract);
+                      //   },
+                      // ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -292,11 +297,11 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
             Expanded(
               child: GridView.builder(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 70,
-                  mainAxisExtent: 86,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 4,
+                  mainAxisExtent: 90,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 14,
                 ),
                 // Slideshow parity: My Music → None + tracks; Local → Import + tracks.
                 itemCount: tracks.length + 1,
@@ -337,7 +342,11 @@ class _EditorMusicPickerSheetState extends State<EditorMusicPickerSheet> {
                       child: const CircleAvatar(
                         radius: 21,
                         backgroundColor: AppColors.primary,
-                        child: Icon(Icons.block_rounded, color: Colors.white, size: 27),
+                        child: Icon(
+                          Icons.block_rounded,
+                          color: Colors.white,
+                          size: 27,
+                        ),
                       ),
                     );
                   }
@@ -490,7 +499,7 @@ class _MusicSourceButton extends StatelessWidget {
     AppLocalizations.of(context);
     final fg = selected ? AppColors.primary : AppColors.textDark;
     return SizedBox(
-      height: 36,
+      height: 32,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -508,7 +517,7 @@ class _MusicSourceButton extends StatelessWidget {
                     ),
                   ),
                 ),
-                ),
+              ),
               Container(
                 height: 2,
                 color: selected ? AppColors.primary : Colors.transparent,
@@ -540,29 +549,29 @@ class _MusicThumbTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Column(
-          children: [
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE4F8FC),
-                  borderRadius: BorderRadius.circular(8),
-                  border: selected ? Border.all(color: AppColors.primary, width: 2) : null,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Center(
-                  child: child,
-                ),
+        children: [
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFFE4F8FC),
+                borderRadius: BorderRadius.circular(8),
+                border: selected
+                    ? Border.all(color: AppColors.primary, width: 2)
+                    : null,
               ),
+              clipBehavior: Clip.antiAlias,
+              child: Center(child: child),
             ),
-            const SizedBox(height: 3),
-            Text(
-              title,
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.textDark, fontSize: 10),
-            ),
-          ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            title,
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.textDark, fontSize: 11),
+          ),
+        ],
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -269,8 +270,8 @@ class _EditorScreenState extends State<EditorScreen>
     if (project.isPreviewPlaying) project.stopPreviewPlayback();
     _pinchStartDistance = _pointerDistance();
     _pinchStartZoom = _timelineZoom;
-    _pinchAnchorSec = (_stripOffset + _pointerCenterX() - playheadX) /
-        _pixelsPerSecond;
+    _pinchAnchorSec =
+        (_stripOffset + _pointerCenterX() - playheadX) / _pixelsPerSecond;
     setState(() => _timelinePinching = true);
   }
 
@@ -344,10 +345,7 @@ class _EditorScreenState extends State<EditorScreen>
       const Duration(milliseconds: 30),
       (_) {
         final globalX = _photoReorderGlobalX;
-        if (!mounted ||
-            !_photoReordering ||
-            globalX == null ||
-            !_stripReady) {
+        if (!mounted || !_photoReordering || globalX == null || !_stripReady) {
           return;
         }
         final renderObject = _photoStripListKey.currentContext
@@ -512,8 +510,13 @@ class _EditorScreenState extends State<EditorScreen>
       await project.togglePreviewPlayback();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: const AppText('Could not load the preview. Please try again.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const AppText(
+            'Could not load the preview. Please try again.',
+          ),
+        ),
+      );
     }
   }
 
@@ -658,20 +661,28 @@ class _EditorScreenState extends State<EditorScreen>
   /// Under-photo rows: music and/or effect timeline lanes.
   double _underPhotosH(SlideshowProject project) {
     final music = project.music != null;
+    final musicLineH =
+        _collapsedLineSlotH * project.allMusicClips.length.clamp(1, 100);
     final effect = _hasEffectLane(project);
     if (!music && !effect) return 0;
     final both = music && effect;
     final toolsOpen = _musicToolsOpen || _effectsToolsOpen;
     if (both) {
-      // Thin line tightly above active bar (tools) or above other thin line (Done).
-      final lowerH = toolsOpen ? _musicTrackHeight : _collapsedLineSlotH;
+      final otherLineH = _effectsToolsOpen
+          ? musicLineH
+          : _collapsedLineSlotH;
+      final lowerH = toolsOpen
+          ? _musicTrackHeight
+          : musicLineH;
       return _musicUnderPhotosGap +
-          _collapsedLineSlotH +
+          otherLineH +
           _collapsedToActiveGap +
           lowerH +
           _effectBottomPad;
     }
-    return _musicUnderPhotosGap + _musicTrackHeight + _effectBottomPad;
+    return _musicUnderPhotosGap +
+        (music && !toolsOpen ? musicLineH : _musicTrackHeight) +
+        _effectBottomPad;
   }
 
   Future<void> _pickLocalMusic() async {
@@ -736,7 +747,9 @@ class _EditorScreenState extends State<EditorScreen>
       if (!mounted) return;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
-        SnackBar(content: const AppText('Could not save draft. Please try again.')),
+        SnackBar(
+          content: const AppText('Could not save draft. Please try again.'),
+        ),
       );
       setState(() => _savingDraft = false);
     }
@@ -880,11 +893,13 @@ class _EditorScreenState extends State<EditorScreen>
                     ),
                   ),
                   Expanded(
-                    child: timelineContent ?? Directionality(
-                      // Timeline positions are measured from the left in seconds.
-                      textDirection: TextDirection.ltr,
-                      child: _photoStrip(project, playheadX),
-                    ),
+                    child:
+                        timelineContent ??
+                        Directionality(
+                          // Timeline positions are measured from the left in seconds.
+                          textDirection: TextDirection.ltr,
+                          child: _photoStrip(project, playheadX),
+                        ),
                   ),
                 ],
               ),
@@ -945,243 +960,91 @@ class _EditorScreenState extends State<EditorScreen>
       onPointerUp: _onTimelinePointerUp,
       onPointerCancel: _onTimelinePointerUp,
       child: GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: () {
-        if (_musicTrackSelected) {
-          setState(() {
-            _musicTrackSelected = false;
-            _musicVolumeOpen = false;
-          });
-        }
-        if (_effectsTrackSelected) {
-          setState(() => _effectsTrackSelected = false);
-        }
-        if (project.selectedPhotoIndex != null) {
-          setState(() {
-            _tool = null;
-            _photoTool = null;
-            _durationSliderValue = null;
-          });
-          project.clearTimelinePhotoSelection();
-        }
-      },
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Photos + music/effect lanes as one block, vertically centered.
-          final blockH = _thumbH + underH;
-          final top = ((constraints.maxHeight - blockH) / 2).clamp(
-            0.0,
-            double.infinity,
-          );
-          final hasMusic = project.music != null;
-          final hasEffect = _hasEffectLane(project);
-          // Shared bottom slot for active music/effect tools timeline.
-          final toolsOpen = _musicToolsOpen || _effectsToolsOpen;
-          final lowerH = toolsOpen || !(hasMusic && hasEffect)
-              ? _musicTrackHeight
-              : _collapsedLineSlotH;
-          final bottomSlotTop =
-              top + _thumbH + underH - _effectBottomPad - lowerH;
-          // Thin "other" line sits just above the active / lower timeline.
-          final otherLineTop =
-              bottomSlotTop - _collapsedToActiveGap - _collapsedLineSlotH;
+        behavior: HitTestBehavior.translucent,
+        onTap: () {
+          if (_musicTrackSelected) {
+            setState(() {
+              _musicTrackSelected = false;
+              _musicVolumeOpen = false;
+            });
+          }
+          if (_effectsTrackSelected) {
+            setState(() => _effectsTrackSelected = false);
+          }
+          if (project.selectedPhotoIndex != null) {
+            setState(() {
+              _tool = null;
+              _photoTool = null;
+              _durationSliderValue = null;
+            });
+            project.clearTimelinePhotoSelection();
+          }
+        },
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Photos + music/effect lanes as one block, vertically centered.
+            final blockH = _thumbH + underH;
+            final top = ((constraints.maxHeight - blockH) / 2).clamp(
+              0.0,
+              double.infinity,
+            );
+            final hasMusic = project.music != null;
+            final hasEffect = _hasEffectLane(project);
+            // Shared bottom slot for active music/effect tools timeline.
+            final toolsOpen = _musicToolsOpen || _effectsToolsOpen;
+            final musicLineH =
+                _collapsedLineSlotH * project.allMusicClips.length.clamp(1, 100);
+            final lowerH = toolsOpen
+                ? _musicTrackHeight
+                : hasMusic
+                ? musicLineH
+                : _musicTrackHeight;
+            final bottomSlotTop =
+                top + _thumbH + underH - _effectBottomPad - lowerH;
+            final otherLineH =
+                _effectsToolsOpen && hasMusic ? musicLineH : _collapsedLineSlotH;
+            // Collapsed music clips each get a separate row above the active lane.
+            final otherLineTop =
+                bottomSlotTop - _collapsedToActiveGap - otherLineH;
 
-          return Stack(
-            children: [
-              Positioned(
-                left: 0,
-                right: 0,
-                top: top,
-                height: _thumbH,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    ListView.builder(
-                      key: _photoStripListKey,
-                      controller: _stripController,
-                      scrollDirection: Axis.horizontal,
-                      // Lock strip while trimming duration or reordering a clip.
-                      physics: (_photoDurationDragging ||
-                              _photoReordering ||
-                              _timelinePinching)
-                          ? const NeverScrollableScrollPhysics()
-                          : const BouncingScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(leftPad, 0, playheadX, 0),
-                      itemCount: project.photos.length,
-                      itemBuilder: (context, photoIndex) {
-                        final photo = project.photos[photoIndex];
-                        final selected =
-                            project.selectedPhotoIndex == photoIndex;
-                        final durSec =
-                            (selected && _livePhotoDurationSec != null)
-                            ? _livePhotoDurationSec!
-                            : photo.durationSec;
-                        final clipWidth = durSec * _pixelsPerSecond;
-                        final thumbnailCount = durSec.ceil();
-
-                        Widget thumbRow({
-                          required double width,
-                          required double height,
-                        }) {
-                          return ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: Row(
-                              children: [
-                                for (var i = 0; i < thumbnailCount; i++)
-                                  SizedBox(
-                                    width: (width - i * _pixelsPerSecond)
-                                        .clamp(0.0, _pixelsPerSecond)
-                                        .toDouble(),
-                                    height: height,
-                                    child: DecoratedBox(
-                                      decoration: const BoxDecoration(
-                                        border: Border(
-                                          right: BorderSide(
-                                            color: Colors.white70,
-                                            width: 1,
-                                          ),
-                                        ),
-                                      ),
-                                      child: CroppedPhotoView(
-                                        photo: photo,
-                                        fit: BoxFit.fill,
-                                        filterQuality: FilterQuality.low,
-                                        cacheWidth: 240,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          );
-                        }
-
-                        // Layout width = image only. Selection chrome is painted
-                        // in the overlay above so handles overlap neighbors.
-                        return SizedBox(
-                          width: clipWidth,
-                          height: _thumbH,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Positioned.fill(
-                                child: GestureDetector(
-                                  onTap: () {
-                                    setState(() {
-                                      _tool = null;
-                                      _photoTool = null;
-                                      _durationSliderValue = null;
-                                      _liveMode = _LiveMode.idle;
-                                      _livePhotoDurationSec = null;
-                                      _musicToolsOpen = false;
-                                      _musicVolumeOpen = false;
-                                      _musicEditOpen = false;
-                                      _effectsToolsOpen = false;
-                                      _textToolsOpen = false;
-                                    });
-                                    project.selectTimelinePhoto(photoIndex);
-                                  },
-                                  child: thumbRow(
-                                    width: clipWidth,
-                                    height: _thumbH,
-                                  ),
-                                ),
-                              ),
-                              if (photoIndex > 0 &&
-                                  project.selectedPhotoIndex == null)
-                                Positioned(
-                                  left: -_transitionMarkerSize / 2,
-                                  top: 0,
-                                  bottom: 0,
-                                  child: Center(
-                                    child: Builder(
-                                      builder: (context) {
-                                        final junction = photoIndex - 1;
-                                        final marked = project
-                                            .junctionHasCustomTransition(
-                                              junction,
-                                            );
-                                        return GestureDetector(
-                                          onLongPress: () =>
-                                              project.removePhoto(photoIndex),
-                                          onTap: () {
-                                            project
-                                                .clearTimelinePhotoSelection();
-                                            setState(() {
-                                              _slideJunctionIndex = junction;
-                                              _tool = EditorTool.slide;
-                                              _photoTool = null;
-                                            });
-                                            unawaited(
-                                              project
-                                                  .prepareDefaultSlideForSheet(),
-                                            );
-                                          },
-                                          child: Container(
-                                            width: _transitionMarkerSize,
-                                            height: _transitionMarkerSize,
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                              border: marked
-                                                  ? Border.all(
-                                                      color: AppColors.primary,
-                                                      width: 2,
-                                                    )
-                                                  : null,
-                                              boxShadow: const [
-                                                BoxShadow(
-                                                  color: Color(0x33000000),
-                                                  blurRadius: 4,
-                                                  offset: Offset(0, 1),
-                                                ),
-                                              ],
-                                            ),
-                                            child: Icon(
-                                              Icons.compare_arrows_rounded,
-                                              size: 16,
-                                              color: marked
-                                                  ? AppColors.primary
-                                                  : Colors.black87,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                    if (project.selectedPhotoIndex != null)
-                      ListenableBuilder(
-                        listenable: _stripController,
-                        builder: (context, _) {
-                          final sel = project.selectedPhotoIndex!;
-                          if (sel < 0 || sel >= project.photos.length) {
-                            return const SizedBox.shrink();
-                          }
-                          final photo = project.photos[sel];
+            return Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: top,
+                  height: _thumbH,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      ListView.builder(
+                        key: _photoStripListKey,
+                        controller: _stripController,
+                        scrollDirection: Axis.horizontal,
+                        // Lock strip while trimming duration or reordering a clip.
+                        physics:
+                            (_photoDurationDragging ||
+                                _photoReordering ||
+                                _timelinePinching)
+                            ? const NeverScrollableScrollPhysics()
+                            : const BouncingScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(leftPad, 0, playheadX, 0),
+                        itemCount: project.photos.length,
+                        itemBuilder: (context, photoIndex) {
+                          final photo = project.photos[photoIndex];
+                          final selected =
+                              project.selectedPhotoIndex == photoIndex;
                           final durSec =
-                              _livePhotoDurationSec ?? photo.durationSec;
-                          final clipW = durSec * _pixelsPerSecond;
-                          var startPx = 0.0;
-                          for (var i = 0; i < sel; i++) {
-                            startPx +=
-                                project.photos[i].durationSec *
-                                _pixelsPerSecond;
-                          }
-                          final scroll = _stripOffset;
-                          const handleW = _SelectedPhotoClip.handleW;
-                          final left = leftPad + startPx - scroll - handleW;
+                              (selected && _livePhotoDurationSec != null)
+                              ? _livePhotoDurationSec!
+                              : photo.durationSec;
+                          final clipWidth = durSec * _pixelsPerSecond;
+                          final thumbnailCount = durSec.ceil();
 
                           Widget thumbRow({
                             required double width,
                             required double height,
                           }) {
-                            final thumbnailCount = durSec.ceil();
                             return ClipRRect(
                               borderRadius: BorderRadius.circular(4),
                               child: Row(
@@ -1214,114 +1077,356 @@ class _EditorScreenState extends State<EditorScreen>
                             );
                           }
 
-                          return Positioned(
-                            left:
-                                left + (_photoReordering ? _reorderDragDx : 0),
-                            top: 0,
-                            width: clipW + handleW * 2,
+                          // Layout width = image only. Selection chrome is painted
+                          // in the overlay above so handles overlap neighbors.
+                          return SizedBox(
+                            width: clipWidth,
                             height: _thumbH,
-                            child: _SelectedPhotoClip(
-                              // Stable across index changes so long-press isn't cancelled.
-                              key: ValueKey('sel-photo-${photo.id}'),
-                              height: _thumbH,
-                              durationSec: photo.durationSec,
-                              pixelsPerSecond: _pixelsPerSecond,
-                              thumbBuilder: (w, h) =>
-                                  thumbRow(width: w, height: h),
-                              onScrollTimeline: _scrollTimelineByDx,
-                              onDragStart: () {
-                                if (!_photoDurationDragging) {
-                                  setState(() => _photoDurationDragging = true);
-                                }
-                              },
-                              onLiveDuration: (sec) {
-                                setState(() => _livePhotoDurationSec = sec);
-                              },
-                              onDragEnd: () {
-                                setState(() {
-                                  _photoDurationDragging = false;
-                                  _livePhotoDurationSec = null;
-                                });
-                              },
-                              onCommitDuration: (sec) {
-                                project.changePhotoDuration(sel, sec);
-                              },
-                              onReorderStart: () {
-                                setState(() {
-                                  _photoReordering = true;
-                                  _reorderDragDx = 0;
-                                  _photoDurationDragging = true;
-                                });
-                                _startPhotoReorderAutoScroll(project);
-                              },
-                              onReorderDelta: (dx, globalX) {
-                                _applyPhotoReorderDrag(
-                                  project: project,
-                                  selectedIndex: sel,
-                                  deltaDx: dx,
-                                  globalX: globalX,
-                                );
-                              },
-                              onReorderEnd: () {
-                                _stopPhotoReorderAutoScroll();
-                                setState(() {
-                                  _photoReordering = false;
-                                  _reorderDragDx = 0;
-                                  _photoDurationDragging = false;
-                                });
-                              },
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Positioned.fill(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      setState(() {
+                                        _tool = null;
+                                        _photoTool = null;
+                                        _durationSliderValue = null;
+                                        _liveMode = _LiveMode.idle;
+                                        _livePhotoDurationSec = null;
+                                        _musicToolsOpen = false;
+                                        _musicVolumeOpen = false;
+                                        _musicEditOpen = false;
+                                        _effectsToolsOpen = false;
+                                        _textToolsOpen = false;
+                                      });
+                                      project.selectTimelinePhoto(photoIndex);
+                                    },
+                                    child: thumbRow(
+                                      width: clipWidth,
+                                      height: _thumbH,
+                                    ),
+                                  ),
+                                ),
+                                if (photoIndex > 0 &&
+                                    project.selectedPhotoIndex == null)
+                                  Positioned(
+                                    left: -_transitionMarkerSize / 2,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: Center(
+                                      child: Builder(
+                                        builder: (context) {
+                                          final junction = photoIndex - 1;
+                                          final marked = project
+                                              .junctionHasCustomTransition(
+                                                junction,
+                                              );
+                                          return GestureDetector(
+                                            onLongPress: () =>
+                                                project.removePhoto(photoIndex),
+                                            onTap: () {
+                                              project
+                                                  .clearTimelinePhotoSelection();
+                                              setState(() {
+                                                _slideJunctionIndex = junction;
+                                                _tool = EditorTool.slide;
+                                                _photoTool = null;
+                                              });
+                                              unawaited(
+                                                project
+                                                    .prepareDefaultSlideForSheet(),
+                                              );
+                                            },
+                                            child: Container(
+                                              width: _transitionMarkerSize,
+                                              height: _transitionMarkerSize,
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                border: marked
+                                                    ? Border.all(
+                                                        color:
+                                                            AppColors.primary,
+                                                        width: 2,
+                                                      )
+                                                    : null,
+                                                boxShadow: const [
+                                                  BoxShadow(
+                                                    color: Color(0x33000000),
+                                                    blurRadius: 4,
+                                                    offset: Offset(0, 1),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: Icon(
+                                                Icons.compare_arrows_rounded,
+                                                size: 16,
+                                                color: marked
+                                                    ? AppColors.primary
+                                                    : Colors.black87,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           );
                         },
                       ),
-                  ],
+                      if (project.selectedPhotoIndex != null)
+                        ListenableBuilder(
+                          listenable: _stripController,
+                          builder: (context, _) {
+                            final sel = project.selectedPhotoIndex!;
+                            if (sel < 0 || sel >= project.photos.length) {
+                              return const SizedBox.shrink();
+                            }
+                            final photo = project.photos[sel];
+                            final durSec =
+                                _livePhotoDurationSec ?? photo.durationSec;
+                            final clipW = durSec * _pixelsPerSecond;
+                            var startPx = 0.0;
+                            for (var i = 0; i < sel; i++) {
+                              startPx +=
+                                  project.photos[i].durationSec *
+                                  _pixelsPerSecond;
+                            }
+                            final scroll = _stripOffset;
+                            const handleW = _SelectedPhotoClip.handleW;
+                            final left = leftPad + startPx - scroll - handleW;
+
+                            Widget thumbRow({
+                              required double width,
+                              required double height,
+                            }) {
+                              final thumbnailCount = durSec.ceil();
+                              return ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: Row(
+                                  children: [
+                                    for (var i = 0; i < thumbnailCount; i++)
+                                      SizedBox(
+                                        width: (width - i * _pixelsPerSecond)
+                                            .clamp(0.0, _pixelsPerSecond)
+                                            .toDouble(),
+                                        height: height,
+                                        child: DecoratedBox(
+                                          decoration: const BoxDecoration(
+                                            border: Border(
+                                              right: BorderSide(
+                                                color: Colors.white70,
+                                                width: 1,
+                                              ),
+                                            ),
+                                          ),
+                                          child: CroppedPhotoView(
+                                            photo: photo,
+                                            fit: BoxFit.fill,
+                                            filterQuality: FilterQuality.low,
+                                            cacheWidth: 240,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              );
+                            }
+
+                            return Positioned(
+                              left:
+                                  left +
+                                  (_photoReordering ? _reorderDragDx : 0),
+                              top: 0,
+                              width: clipW + handleW * 2,
+                              height: _thumbH,
+                              child: _SelectedPhotoClip(
+                                // Stable across index changes so long-press isn't cancelled.
+                                key: ValueKey('sel-photo-${photo.id}'),
+                                height: _thumbH,
+                                durationSec: photo.durationSec,
+                                pixelsPerSecond: _pixelsPerSecond,
+                                thumbBuilder: (w, h) =>
+                                    thumbRow(width: w, height: h),
+                                onScrollTimeline: _scrollTimelineByDx,
+                                onDragStart: () {
+                                  if (!_photoDurationDragging) {
+                                    setState(
+                                      () => _photoDurationDragging = true,
+                                    );
+                                  }
+                                },
+                                onLiveDuration: (sec) {
+                                  setState(() => _livePhotoDurationSec = sec);
+                                },
+                                onDragEnd: () {
+                                  setState(() {
+                                    _photoDurationDragging = false;
+                                    _livePhotoDurationSec = null;
+                                  });
+                                },
+                                onCommitDuration: (sec) {
+                                  project.changePhotoDuration(sel, sec);
+                                },
+                                onReorderStart: () {
+                                  setState(() {
+                                    _photoReordering = true;
+                                    _reorderDragDx = 0;
+                                    _photoDurationDragging = true;
+                                  });
+                                  _startPhotoReorderAutoScroll(project);
+                                },
+                                onReorderDelta: (dx, globalX) {
+                                  _applyPhotoReorderDrag(
+                                    project: project,
+                                    selectedIndex: sel,
+                                    deltaDx: dx,
+                                    globalX: globalX,
+                                  );
+                                },
+                                onReorderEnd: () {
+                                  _stopPhotoReorderAutoScroll();
+                                  setState(() {
+                                    _photoReordering = false;
+                                    _reorderDragDx = 0;
+                                    _photoDurationDragging = false;
+                                  });
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              if (project.selectedPhotoIndex == null)
-                // + stays on top; clips slide underneath while playing.
-                Positioned(
-                  left: _stripPadLeft,
-                  top: top,
-                  height: _thumbH,
-                  child: GestureDetector(
-                    onTap: () {
-                      final at = _photoIndexAtPlayhead(project);
-                      context.push('/gallery?insert=1&at=$at');
-                    },
-                    child: Container(
-                      width: _plusW,
-                      height: _thumbH,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        gradient: AppColors.primaryGradient,
-                        borderRadius: BorderRadius.circular(4),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x22000000),
-                            blurRadius: 6,
-                            offset: Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.add,
-                        color: Colors.white,
-                        size: 28,
+                if (project.selectedPhotoIndex == null)
+                  // + stays on top; clips slide underneath while playing.
+                  Positioned(
+                    left: _stripPadLeft,
+                    top: top,
+                    height: _thumbH,
+                    child: GestureDetector(
+                      onTap: () {
+                        final at = _photoIndexAtPlayhead(project);
+                        context.push('/gallery?insert=1&at=$at');
+                      },
+                      child: Container(
+                        width: _plusW,
+                        height: _thumbH,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          gradient: AppColors.primaryGradient,
+                          borderRadius: BorderRadius.circular(4),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x22000000),
+                              blurRadius: 6,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.add,
+                          color: Colors.white,
+                          size: 28,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              // --- Music / Effect lanes ---
-              // Tools open: active interactive timeline always in the same bottom slot.
-              // Done: thin lines — effect on top, music below.
-              if (toolsOpen) ...[
-                if (_musicToolsOpen) ...[
+                // --- Music / Effect lanes ---
+                // Tools open: active interactive timeline always in the same bottom slot.
+                // Done: thin lines — effect on top, music below.
+                if (toolsOpen) ...[
+                  if (_musicToolsOpen) ...[
+                    if (hasEffect)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: otherLineTop,
+                        height: _collapsedLineSlotH,
+                        child: _EffectCollapsedLine(
+                          project: project,
+                          stripController: _stripController,
+                          leftPad: leftPad,
+                          pixelsPerSecond: _pixelsPerSecond,
+                        ),
+                      ),
+                    if (hasMusic)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: bottomSlotTop,
+                        height: _musicTrackHeight,
+                        child: _MusicTimelineLane(
+                          project: project,
+                          stripController: _stripController,
+                          leftPad: leftPad,
+                          pixelsPerSecond: _pixelsPerSecond,
+                          selected: _musicTrackSelected,
+                          onSelect: () {
+                            setState(() {
+                              _musicToolsOpen = true;
+                              _musicTrackSelected = true;
+                              _musicVolumeOpen = false;
+                              _effectsTrackSelected = false;
+                              project.clearTimelinePhotoSelection();
+                            });
+                          },
+                          onScrollTimeline: _scrollTimelineByDx,
+                        ),
+                      ),
+                  ] else if (_effectsToolsOpen) ...[
+                    if (hasMusic)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: otherLineTop,
+                        height: musicLineH,
+                        child: _MusicCollapsedLine(
+                          project: project,
+                          stripController: _stripController,
+                          leftPad: leftPad,
+                          pixelsPerSecond: _pixelsPerSecond,
+                        ),
+                      ),
+                    if (hasEffect)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: bottomSlotTop,
+                        height: _musicTrackHeight,
+                        child: _EffectTimelineLane(
+                          project: project,
+                          stripController: _stripController,
+                          leftPad: leftPad,
+                          pixelsPerSecond: _pixelsPerSecond,
+                          selected: _effectsTrackSelected,
+                          onSelect: () {
+                            setState(() {
+                              _effectsToolsOpen = true;
+                              _effectsTrackSelected = true;
+                              _musicTrackSelected = false;
+                              _musicToolsOpen = false;
+                              project.clearTimelinePhotoSelection();
+                            });
+                          },
+                          onScrollTimeline: _scrollTimelineByDx,
+                        ),
+                      ),
+                  ],
+                ] else ...[
                   if (hasEffect)
                     Positioned(
                       left: 0,
                       right: 0,
-                      top: otherLineTop,
-                      height: _collapsedLineSlotH,
+                      top: hasMusic ? otherLineTop : bottomSlotTop,
+                      height: hasMusic
+                          ? _collapsedLineSlotH
+                          : _musicTrackHeight,
                       child: _EffectCollapsedLine(
                         project: project,
                         stripController: _stripController,
@@ -1334,32 +1439,7 @@ class _EditorScreenState extends State<EditorScreen>
                       left: 0,
                       right: 0,
                       top: bottomSlotTop,
-                      height: _musicTrackHeight,
-                      child: _MusicTimelineLane(
-                        project: project,
-                        stripController: _stripController,
-                        leftPad: leftPad,
-                        pixelsPerSecond: _pixelsPerSecond,
-                        selected: _musicTrackSelected,
-                        onSelect: () {
-                          setState(() {
-                            _musicToolsOpen = true;
-                            _musicTrackSelected = true;
-                            _musicVolumeOpen = false;
-                            _effectsTrackSelected = false;
-                            project.clearTimelinePhotoSelection();
-                          });
-                        },
-                        onScrollTimeline: _scrollTimelineByDx,
-                      ),
-                    ),
-                ] else if (_effectsToolsOpen) ...[
-                  if (hasMusic)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: otherLineTop,
-                      height: _collapsedLineSlotH,
+                      height: lowerH,
                       child: _MusicCollapsedLine(
                         project: project,
                         stripController: _stripController,
@@ -1367,63 +1447,11 @@ class _EditorScreenState extends State<EditorScreen>
                         pixelsPerSecond: _pixelsPerSecond,
                       ),
                     ),
-                  if (hasEffect)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: bottomSlotTop,
-                      height: _musicTrackHeight,
-                      child: _EffectTimelineLane(
-                        project: project,
-                        stripController: _stripController,
-                        leftPad: leftPad,
-                        pixelsPerSecond: _pixelsPerSecond,
-                        selected: _effectsTrackSelected,
-                        onSelect: () {
-                          setState(() {
-                            _effectsToolsOpen = true;
-                            _effectsTrackSelected = true;
-                            _musicTrackSelected = false;
-                            _musicToolsOpen = false;
-                            project.clearTimelinePhotoSelection();
-                          });
-                        },
-                        onScrollTimeline: _scrollTimelineByDx,
-                      ),
-                    ),
                 ],
-              ] else ...[
-                if (hasEffect)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: hasMusic ? otherLineTop : bottomSlotTop,
-                    height: hasMusic ? _collapsedLineSlotH : _musicTrackHeight,
-                    child: _EffectCollapsedLine(
-                      project: project,
-                      stripController: _stripController,
-                      leftPad: leftPad,
-                      pixelsPerSecond: _pixelsPerSecond,
-                    ),
-                  ),
-                if (hasMusic)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: bottomSlotTop,
-                    height: hasEffect ? _collapsedLineSlotH : _musicTrackHeight,
-                    child: _MusicCollapsedLine(
-                      project: project,
-                      stripController: _stripController,
-                      leftPad: leftPad,
-                      pixelsPerSecond: _pixelsPerSecond,
-                    ),
-                  ),
               ],
-            ],
-          );
-        },
-      ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1561,6 +1589,7 @@ class _EditorScreenState extends State<EditorScreen>
         <({String id, String label, String? asset, IconData? icon})>[
           (id: 'add', label: 'Add', asset: 'add_music.png', icon: null),
           (id: 'replace', label: 'Replace', asset: 'replace.png', icon: null),
+          (id: 'split', label: 'Split', asset: null, icon: Icons.content_cut),
           (id: 'edit', label: 'Edit', asset: 'edit.png', icon: null),
           (id: 'volume', label: 'Volume', asset: 'volume.png', icon: null),
           (
@@ -1893,6 +1922,28 @@ class _EditorScreenState extends State<EditorScreen>
           _musicVolumeOpen = true;
         });
         return;
+      case 'split':
+        final music = project.music;
+        if (music == null) return;
+        final videoSec = (project.previewPositionSec -
+                (project.startingCard?.durationSec ?? 0))
+            .clamp(0.0, project.estimatedDurationSec)
+            .toDouble();
+        if (!project.splitMusicAt(videoSec)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: AppText(
+                'Move the playhead inside the music clip to split it.',
+              ),
+            ),
+          );
+          return;
+        }
+        project.stopPreviewPlayback();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: AppText('Music split into two clips.')),
+        );
+        return;
       case 'edit':
         setState(() {
           _musicVolumeOpen = false;
@@ -1908,9 +1959,9 @@ class _EditorScreenState extends State<EditorScreen>
         });
         return;
       case 'beatsync':
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: AppText('Beat-sync coming soon')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: AppText('Beat-sync coming soon')),
+        );
     }
   }
 
@@ -2269,7 +2320,9 @@ class _EditorScreenState extends State<EditorScreen>
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
-              AppText('{0}s', arguments: [duration.toStringAsFixed(1)],
+              AppText(
+                '{0}s',
+                arguments: [duration.toStringAsFixed(1)],
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
@@ -2599,7 +2652,11 @@ class _EditorScreenState extends State<EditorScreen>
           ),
           const SizedBox(
             width: 28,
-            child: AppText('Out', textAlign: TextAlign.right, style: labelStyle),
+            child: AppText(
+              'Out',
+              textAlign: TextAlign.right,
+              style: labelStyle,
+            ),
           ),
         ],
       ),
@@ -3418,7 +3475,12 @@ class _EditorScreenState extends State<EditorScreen>
                                                 : null,
                                           ),
                                           const SizedBox(height: 12),
-                                          AppText('Exporting {0}%', arguments: [(project.processProgress * 100).toInt()],
+                                          AppText(
+                                            'Exporting {0}%',
+                                            arguments: [
+                                              (project.processProgress * 100)
+                                                  .toInt(),
+                                            ],
                                             style: const TextStyle(
                                               color: Colors.white,
                                             ),
@@ -4012,7 +4074,12 @@ class _EditorScreenState extends State<EditorScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: AppText('Could not load {0}. Please try again.', arguments: [tr(anim.name)])),
+        SnackBar(
+          content: AppText(
+            'Could not load {0}. Please try again.',
+            arguments: [tr(anim.name)],
+          ),
+        ),
       );
     }
   }
@@ -4598,47 +4665,48 @@ class _MusicCollapsedLineState extends State<_MusicCollapsedLine> {
   @override
   Widget build(BuildContext context) {
     AppLocalizations.of(context);
-    final music = widget.project.music;
-    if (music == null) return const SizedBox.shrink();
+    final clips = widget.project.allMusicClips;
+    if (clips.isEmpty) return const SizedBox.shrink();
 
     final offset = widget.stripController.hasClients
         ? widget.stripController.offset
         : 0.0;
     final videoDur = widget.project.estimatedDurationSec;
-    final startSec = music.timelineStartSec.clamp(0.0, videoDur);
-    final endSec = (music.timelineEndSec ?? videoDur).clamp(
-      startSec + 0.05,
-      videoDur,
-    );
     final trackLeft = widget.leftPad - offset;
-    final barLeft = trackLeft + startSec * widget.pixelsPerSecond;
-    final barWidth = math.max(
-      (endSec - startSec) * widget.pixelsPerSecond,
-      2.0,
-    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final lineH = AppResponsive.of(context).h(2);
-        final lineTop = ((constraints.maxHeight - lineH) / 2).clamp(
-          0.0,
-          double.infinity,
-        );
+        final rowH = constraints.maxHeight / clips.length;
+        final lineH = math.min(AppResponsive.of(context).h(2), rowH);
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned(
-              left: barLeft,
-              width: barWidth,
-              top: lineTop,
-              height: lineH,
-              child: const DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Color(0xFFB8C4F0),
-                  borderRadius: BorderRadius.all(Radius.circular(1)),
-                ),
+            for (var i = 0; i < clips.length; i++)
+              Builder(
+                builder: (context) {
+                  final clip = clips[i];
+                  final startSec = clip.timelineStartSec.clamp(0.0, videoDur);
+                  final endSec = (clip.timelineEndSec ?? videoDur).clamp(
+                    startSec + 0.05,
+                    videoDur,
+                  );
+                  return Positioned(
+                    left: trackLeft + startSec * widget.pixelsPerSecond,
+                    width: math.max(
+                      (endSec - startSec) * widget.pixelsPerSecond,
+                      2.0,
+                    ),
+                    top: i * rowH + (rowH - lineH) / 2,
+                    height: lineH,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Color(0xFFB8C4F0),
+                        borderRadius: BorderRadius.all(Radius.circular(1)),
+                      ),
+                    ),
+                  );
+                },
               ),
-            ),
           ],
         );
       },
@@ -4846,7 +4914,9 @@ class _SelectedPhotoClipState extends State<_SelectedPhotoClip> {
                               gradient: AppColors.primaryGradient,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: AppText('{0}s', arguments: [_duration.toStringAsFixed(1)],
+                            child: AppText(
+                              '{0}s',
+                              arguments: [_duration.toStringAsFixed(1)],
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
@@ -5135,6 +5205,32 @@ class _MusicTimelineLaneState extends State<_MusicTimelineLane> {
               ),
             ),
           ),
+          for (final clip in widget.project.splitMusicClips)
+            Positioned(
+              left: trackLeft +
+                  clip.timelineStartSec * widget.pixelsPerSecond,
+              width: math.max(
+                ((clip.timelineEndSec ?? videoDur) - clip.timelineStartSec) *
+                    widget.pixelsPerSecond,
+                2.0,
+              ),
+              top: 0,
+              bottom: 0,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onSelect,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _gradientTrack(clip),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(width: 2, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Positioned(
             left: posLeft,
             width: posWidth,
@@ -6050,11 +6146,7 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
       title: track.title,
       selected: isSel,
       onTap: () => _onTrackTap(track),
-      child: MusicCover(
-        track: track,
-        selected: isSel,
-        playing: isPlaying,
-      ),
+      child: MusicCover(track: track, selected: isSel, playing: isPlaying),
     );
   }
 
@@ -6065,7 +6157,9 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
     final isLocal = _source == _MusicSourceTab.local;
     final isExtract = _source == _MusicSourceTab.extract;
     final tracks = isExtract
-        ? widget.project.localMusicTracks.where(MusicExtractionService.isExtracted).toList()
+        ? widget.project.localMusicTracks
+              .where(MusicExtractionService.isExtracted)
+              .toList()
         : isLocal
         ? widget.project.localMusicTracks
         : MusicTrack.popular;
@@ -6074,7 +6168,7 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
       child: Column(
         children: [
           SizedBox(
-            height: 44,
+            height: 30,
             child: Row(
               children: [
                 IconButton(
@@ -6097,9 +6191,13 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
+            child: SizedBox(
+              width: double.infinity,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   _MusicSourceButton(
                     label: 'My Music',
@@ -6122,18 +6220,19 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
                       setState(() => _source = _MusicSourceTab.local);
                     },
                   ),
-                  const SizedBox(width: 28),
-                  _MusicSourceButton(
-                    label: 'Extract',
-                    selected: isExtract,
-                    onTap: () async {
-                      if (isExtract) return;
-                      await _stopPreview();
-                      if (!mounted) return;
-                      setState(() => _source = _MusicSourceTab.extract);
-                    },
-                  ),
+                  // const SizedBox(width: 28),
+                  // _MusicSourceButton(
+                  //   label: 'Extract',
+                  //   selected: isExtract,
+                  //   onTap: () async {
+                  //     if (isExtract) return;
+                  //     await _stopPreview();
+                  //     if (!mounted) return;
+                  //     setState(() => _source = _MusicSourceTab.extract);
+                  //   },
+                  // ),
                 ],
+                ),
               ),
             ),
           ),
@@ -6141,11 +6240,11 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 70,
-                mainAxisExtent: 86,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                mainAxisExtent: 90,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 14,
               ),
               itemCount: tracks.length + 1,
               itemBuilder: (context, index) {
@@ -6185,7 +6284,11 @@ class _MusicPickerSheetState extends State<_MusicPickerSheet>
                     child: const CircleAvatar(
                       radius: 21,
                       backgroundColor: AppColors.primary,
-                      child: Icon(Icons.block_rounded, color: Colors.white, size: 27),
+                      child: Icon(
+                        Icons.block_rounded,
+                        color: Colors.white,
+                        size: 27,
+                      ),
                     ),
                   );
                 }
@@ -6215,7 +6318,7 @@ class _MusicSourceButton extends StatelessWidget {
     AppLocalizations.of(context);
     final fg = selected ? AppColors.primary : AppColors.textDark;
     return SizedBox(
-      height: 36,
+      height: 28,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -6233,7 +6336,7 @@ class _MusicSourceButton extends StatelessWidget {
                     ),
                   ),
                 ),
-                ),
+              ),
               Container(
                 height: 2,
                 color: selected ? AppColors.primary : Colors.transparent,
@@ -6265,29 +6368,29 @@ class _MusicThumbTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Column(
-          children: [
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE4F8FC),
-                  borderRadius: BorderRadius.circular(8),
-                  border: selected ? Border.all(color: AppColors.primary, width: 2) : null,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Center(
-                  child: child,
-                ),
+        children: [
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFFE4F8FC),
+                borderRadius: BorderRadius.circular(8),
+                border: selected
+                    ? Border.all(color: AppColors.primary, width: 2)
+                    : null,
               ),
+              clipBehavior: Clip.antiAlias,
+              child: Center(child: child),
             ),
-            const SizedBox(height: 3),
-            Text(
-              title,
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.textDark, fontSize: 10),
-            ),
-          ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            title,
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.textDark, fontSize: 11),
+          ),
+        ],
       ),
     );
   }
@@ -6431,7 +6534,12 @@ class _EffectsPickerSheetState extends State<_EffectsPickerSheet> {
         widget.onPreviewLoading(false);
         setState(() => _downloadingId = null);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: AppText('Could not download {0}', arguments: [tr(effect.name)])),
+          SnackBar(
+            content: AppText(
+              'Could not download {0}',
+              arguments: [tr(effect.name)],
+            ),
+          ),
         );
         return;
       }
@@ -6951,7 +7059,9 @@ class _TitleCardPanelState extends State<_TitleCardPanel> {
   @override
   void initState() {
     super.initState();
-    _title = TextEditingController(text: widget.card?.title ?? tr('My Slideshow'));
+    _title = TextEditingController(
+      text: widget.card?.title ?? tr('My Slideshow'),
+    );
     _subtitle = TextEditingController(text: widget.card?.subtitle ?? '');
   }
 
@@ -6971,7 +7081,7 @@ class _TitleCardPanelState extends State<_TitleCardPanel> {
         children: [
           TextField(
             controller: _title,
-            decoration:  InputDecoration(
+            decoration: InputDecoration(
               labelText: tr('Title'),
               isDense: true,
               border: OutlineInputBorder(),
@@ -6980,7 +7090,7 @@ class _TitleCardPanelState extends State<_TitleCardPanel> {
           const SizedBox(height: 8),
           TextField(
             controller: _subtitle,
-            decoration:  InputDecoration(
+            decoration: InputDecoration(
               labelText: tr('Subtitle'),
               isDense: true,
               border: OutlineInputBorder(),

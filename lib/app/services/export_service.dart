@@ -39,7 +39,7 @@ class ExportService {
     final fps = project.exportFps;
 
     String? musicPath;
-    final music = project.music;
+    final music = project.mergedMusicForExport;
     if (music != null) {
       if (music.isAsset) {
         musicPath = await _copyAssetToTemp(music.path);

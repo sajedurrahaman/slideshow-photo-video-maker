@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
-import '../core/theme/app_theme.dart';
 import '../models/models.dart';
 
-/// Cover artwork for the editor's compact music picker.
+/// Music artwork used by the compact editor picker cards.
 class MusicCover extends StatelessWidget {
   const MusicCover({
     super.key,
@@ -19,37 +17,58 @@ class MusicCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cover = track.coverAsset;
-    return ColoredBox(
-      color: const Color(0xFFE4F8FC),
+    return Semantics(
+      label: track.title,
       child: Center(
-        child: ClipOval(
-          child: SizedBox.square(
-            dimension: 42,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (cover != null)
-                  SvgPicture.asset(cover, fit: BoxFit.cover)
-                else
-                  const ColoredBox(
-                    color: AppColors.primary,
-                    child: Icon(Icons.music_note_rounded, color: Colors.white, size: 25),
-                  ),
-                if (selected)
-                  ColoredBox(
-                    color: Colors.black.withValues(alpha: 0.30),
-                    child: Icon(
-                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
-              ],
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: [Color(0xFF20E3CA), Color(0xFF29BDE9)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
           ),
+          child: selected
+              ? Icon(
+                  playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: 27,
+                )
+              : const Center(
+                  child: CustomPaint(
+                    key: ValueKey('music-note-artwork'),
+                    size: Size(28, 28),
+                    painter: _DoubleMusicNotePainter(),
+                  ),
+                ),
         ),
       ),
     );
   }
+}
+
+class _DoubleMusicNotePainter extends CustomPainter {
+  const _DoubleMusicNotePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill = Paint()..color = Colors.white;
+    final beam = Path()
+      ..moveTo(10, 6)
+      ..lineTo(22, 3)
+      ..lineTo(22, 8)
+      ..lineTo(10, 11)
+      ..close();
+    canvas.drawPath(beam, fill);
+    canvas.drawRect(const Rect.fromLTWH(10, 9, 2.8, 11), fill);
+    canvas.drawRect(const Rect.fromLTWH(19.2, 6, 2.8, 10), fill);
+    canvas.drawOval(const Rect.fromLTWH(4, 17, 9, 6.5), fill);
+    canvas.drawOval(const Rect.fromLTWH(13.2, 13, 9, 6.5), fill);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

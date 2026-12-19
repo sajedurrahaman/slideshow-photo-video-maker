@@ -243,40 +243,30 @@ class DraftService {
       savedPhotos.add(_photoToJson(photo.copyWith(path: dest.path)));
     }
 
-    String? musicPath;
-    Map<String, dynamic>? musicJson;
-    final music = project.music;
-    if (music != null) {
+    final musicJsonList = <Map<String, dynamic>>[];
+    final copiedMusicPaths = <String, String>{};
+    for (final music in project.allMusicClips) {
       if (music.isAsset) {
-        musicJson = _musicToJson(music);
-      } else {
+        musicJsonList.add(_musicToJson(music));
+        continue;
+      }
+      final savedPath = copiedMusicPaths.putIfAbsent(music.path, () {
         final ext = p.extension(music.path).isEmpty
             ? '.mp3'
             : p.extension(music.path);
-        final dest = File(p.join(dir.path, 'music$ext'));
-        final src = File(music.path);
-        if (await src.exists() &&
-            p.normalize(src.path) != p.normalize(dest.path)) {
-          await src.copy(dest.path);
-        }
-        musicPath = dest.path;
-        musicJson = _musicToJson(
-          MusicTrack(
-            path: musicPath,
-            title: music.title,
-            duration: music.duration,
-            isAsset: false,
-            volume: music.volume,
-            timelineStartSec: music.timelineStartSec,
-            timelineEndSec: music.timelineEndSec,
-            clipStartSec: music.clipStartSec,
-            clipEndSec: music.clipEndSec,
-            fadeIn: music.fadeIn,
-            fadeOut: music.fadeOut,
-          ),
-        );
+        return p.join(dir.path, 'music$ext');
+      });
+      final dest = File(savedPath);
+      final src = File(music.path);
+      if (await src.exists() &&
+          p.normalize(src.path) != p.normalize(dest.path) &&
+          !await dest.exists()) {
+        await src.copy(dest.path);
       }
+      musicJsonList.add(_musicToJson(music.copyWith()));
+      musicJsonList.last['path'] = savedPath;
     }
+    final musicJson = musicJsonList.isEmpty ? null : musicJsonList.first;
 
     // Thumb = first durable photo.
     final firstPath = savedPhotos.first['path'] as String;
@@ -313,6 +303,7 @@ class DraftService {
         'wheelY': project.videoGrade.wheel.dy,
       },
       'music': musicJson,
+      'musicClips': musicJsonList,
       'isEffectOverlayEnabled': project.isEffectOverlayEnabled,
       'overlayEffectId': project.selectedOverlayEffect?.id,
       'overlayClipStartSec': project.overlayClipStartSec,

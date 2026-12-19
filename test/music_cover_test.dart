@@ -4,22 +4,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('built-in tracks have loadable waveform covers', (tester) async {
-    for (final track in MusicTrack.popular) {
-      expect(track.coverAsset, isNotNull);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 72,
-              height: 72,
-              child: MusicCover(track: track, selected: false, playing: false),
+  testWidgets('music artwork changes to a playback control when selected', (
+    tester,
+  ) async {
+    final track = MusicTrack.popular.first;
+    Future<void> showCover({required bool selected, required bool playing}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 72,
+                height: 72,
+                child: MusicCover(
+                  track: track,
+                  selected: selected,
+                  playing: playing,
+                ),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-    }
+        );
+
+    await showCover(selected: false, playing: false);
+    expect(find.byKey(const ValueKey('music-note-artwork')), findsOneWidget);
+
+    await showCover(selected: true, playing: false);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+
+    await showCover(selected: true, playing: true);
+    expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
