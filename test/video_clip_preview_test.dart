@@ -102,7 +102,11 @@ class _PreviewPlatform extends VideoPlayerPlatform {
 const _portraitPath = '/portrait.mp4';
 const _landscapePath = '/landscape.mp4';
 
-Future<void> _openEditor(WidgetTester tester, _PreviewPlatform platform) async {
+Future<void> _openEditor(
+  WidgetTester tester,
+  _PreviewPlatform platform, {
+  Map<String, dynamic>? initialDraft,
+}) async {
   final original = VideoPlayerPlatform.instance;
   VideoPlayerPlatform.instance = platform;
   addTearDown(() => VideoPlayerPlatform.instance = original);
@@ -114,8 +118,11 @@ Future<void> _openEditor(WidgetTester tester, _PreviewPlatform platform) async {
     (_) async => null,
   );
   await tester.pumpWidget(
-    const MaterialApp(
-      home: VideoEditorScreen(videoPaths: [_portraitPath, _landscapePath]),
+    MaterialApp(
+      home: VideoEditorScreen(
+        videoPaths: const [_portraitPath, _landscapePath],
+        initialDraft: initialDraft,
+      ),
     ),
   );
   await tester.pump();
@@ -168,6 +175,109 @@ Future<void> _selectTransition(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets('music Split is available only while selected', (
+    tester,
+  ) async {
+    await _openEditor(
+      tester,
+      _PreviewPlatform(),
+      initialDraft: {
+        'musicClips': [
+          {
+            'path': '/music.mp3',
+            'title': 'Demo Music',
+            'timelineStartSec': 0.0,
+            'timelineEndSec': 5.0,
+          },
+        ],
+      },
+    );
+    await tester.tap(find.text('Music'));
+    await tester.pump();
+
+    InkWell splitButton() => tester.widget<InkWell>(
+      find.ancestor(of: find.text('Split'), matching: find.byType(InkWell)),
+    );
+
+    expect(splitButton().onTap, isNull);
+    await tester.tap(find.text('Demo Music'));
+    await tester.pump();
+    expect(splitButton().onTap, isNotNull);
+    final musicY = tester.getCenter(find.text('Demo Music')).dy;
+    await tester.tapAt(Offset(20, musicY));
+    await tester.pump();
+    expect(splitButton().onTap, isNull);
+
+    await tester.tap(find.text('Demo Music'));
+    await tester.pump();
+    expect(splitButton().onTap, isNotNull);
+
+    final strip = tester
+        .widget<ListView>(
+          find.byWidgetPredicate(
+            (widget) => widget is ListView && widget.controller != null,
+          ),
+        )
+        .controller!;
+    strip.jumpTo(strip.position.maxScrollExtent);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(Offset(320, musicY));
+    await tester.pump();
+    expect(splitButton().onTap, isNull);
+
+    strip.jumpTo(44 * 360 / 390);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.text('Split'));
+    await tester.pump();
+    expect(find.text('Demo Music'), findsOneWidget);
+    expect(splitButton().onTap, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('selected music clip can split at the playhead', (tester) async {
+    await _openEditor(
+      tester,
+      _PreviewPlatform(),
+      initialDraft: {
+        'musicClips': [
+          {
+            'path': '/music.mp3',
+            'title': 'Selected Music',
+            'timelineStartSec': 0.0,
+            'timelineEndSec': 2.0,
+          },
+        ],
+      },
+    );
+    await tester.tap(find.text('Music'));
+    await tester.pump();
+    await tester.tap(find.text('Selected Music'));
+    await tester.pump();
+    final strip = tester
+        .widget<ListView>(
+          find.byWidgetPredicate(
+            (widget) => widget is ListView && widget.controller != null,
+          ),
+        )
+        .controller!;
+    strip.jumpTo(44 * 360 / 390);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.text('Split'));
+    await tester.pump();
+    expect(find.text('Selected Music'), findsNWidgets(2));
+    final selectedLane = tester
+        .widgetList<Widget>(
+          find.byWidgetPredicate(
+            (widget) => widget.key is ValueKey<MusicTrack>,
+          ),
+        )
+        .singleWhere((widget) => (widget as dynamic).selected == true);
+    final selectedTrack = (selectedLane as dynamic).music as MusicTrack;
+    expect(selectedTrack.timelineStartSec, closeTo(1, 0.05));
+    expect(selectedTrack.clipStartSec, closeTo(1, 0.05));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Short and long cuts traverse the full effect sequence', (
     tester,
   ) async {

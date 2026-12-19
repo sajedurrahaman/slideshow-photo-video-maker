@@ -2504,7 +2504,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       setState(() {
         _tool = null;
         _musicToolsOpen = true;
-        _musicTrackSelected = true;
+        _musicTrackSelected = false;
         _musicVolumeOpen = false;
         _musicEditOpen = false;
         _effectsToolsOpen = false;
@@ -3252,9 +3252,12 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final m = track ?? _music;
     final total = _totalDurationSec;
     if (m == null) return (0.0, 0.0);
-    final start = m.timelineStartSec.clamp(0.0, total);
-    final end = (m.timelineEndSec ?? total).clamp(start + 0.1, total);
-    return (start, end);
+    return clampTimelineRange(
+      start: m.timelineStartSec,
+      end: m.timelineEndSec ?? total,
+      duration: total,
+      minimumLength: 0.1,
+    );
   }
 
   MusicTrack? _musicAt(double second) =>
@@ -3297,9 +3300,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final m = _music;
     if (m == null) return;
     final total = _totalDurationSec;
-    const minLen = 0.5;
-    final s = start.clamp(0.0, total - minLen);
-    final e = end.clamp(s + minLen, total);
+    final (s, e) = clampTimelineRange(
+      start: start,
+      end: end,
+      duration: total,
+    );
     try {
       final result = insertMusicClip(
         clips: _otherMusicTracks,
@@ -3316,6 +3321,26 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     } on StateError {
       // Keep the previous range when there is no room at the drop point.
     }
+  }
+
+  void _commitMusicTimelineMove(MusicTrack track, double start) {
+    final result = moveMusicClip(
+      clips: _allMusicTracks,
+      moving: track,
+      desiredStart: start,
+      timelineDuration: _totalDurationSec,
+    );
+    setState(() {
+      _music = result.moved;
+      _otherMusicTracks
+        ..clear()
+        ..addAll(result.clips.where((clip) => !identical(clip, result.moved)));
+      _musicToolsOpen = true;
+      _musicTrackSelected = true;
+      _bgmPath = null;
+      _bgmTrack = null;
+    });
+    unawaited(_stopBgm());
   }
 
   /// Mix committed music with video. Timeline longer than clip → loop.
@@ -3485,7 +3510,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _musicToolsOpen = true;
       _musicVolumeOpen = false;
       _musicEditOpen = false;
-      _musicTrackSelected = _music != null;
+      _musicTrackSelected = false;
       _effectsToolsOpen = false;
       _selectedClipIndex = null;
     });
@@ -3593,9 +3618,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }
 
   void _splitMusicAtPlayhead() {
-    final selected = _music;
-    if (selected == null) return;
+    if (!_musicTrackSelected) return;
     final splitSec = _scrubPositionSec ?? _globalPositionSec;
+    final selected = _music;
+    if (selected == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: AppText('Select a music clip to split it.'),
+        ),
+      );
+      return;
+    }
     final (start, end) = _musicTimelineRange(selected);
     if (splitSec < start + 0.5 || splitSec > end - 0.5) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -3630,13 +3663,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       clipStartSec: sourceAtSplit,
       fadeIn: false,
     );
+    final remaining = _allMusicTracks
+        .where((track) => !identical(track, selected))
+        .toList();
     unawaited(_pausePreview());
     unawaited(_pauseBgm());
     setState(() {
-      _music = left;
+      _music = right;
       _otherMusicTracks
-        ..removeWhere((track) => identical(track, selected))
-        ..add(right);
+        ..clear()
+        ..addAll(remaining)
+        ..add(left);
       _musicToolsOpen = true;
       _musicTrackSelected = true;
       _musicVolumeOpen = false;
@@ -4158,7 +4195,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       child: GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () {
-        if (_selectedClipIndex != null) _clearClipSelection();
+        if (_musicToolsOpen && _musicTrackSelected) {
+          setState(() => _musicTrackSelected = false);
+        } else if (_selectedClipIndex != null) {
+          _clearClipSelection();
+        }
       },
       child: Stack(
         children: [
@@ -4414,9 +4455,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   void _commitEffectTimelineRange(double start, double end) {
     final total = _totalDurationSec;
-    const minLen = 0.5;
-    final s = start.clamp(0.0, math.max(0.0, total - minLen)).toDouble();
-    final e = end.clamp(s + minLen, total).toDouble();
+    final (s, e) = clampTimelineRange(
+      start: start,
+      end: end,
+      duration: total,
+    );
     setState(() {
       _effectStartSec = s;
       _effectEndSec = (e - total).abs() < 0.05 ? null : e;
@@ -4455,14 +4498,19 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   void _selectMusicTrack([MusicTrack? track]) {
     setState(() {
-      if (track != null && _music != null && !identical(track, _music)) {
+      final deselect =
+          track != null && identical(track, _music) && _musicTrackSelected;
+      if (!deselect &&
+          track != null &&
+          _music != null &&
+          !identical(track, _music)) {
         if (_otherMusicTracks.remove(track)) {
           _otherMusicTracks.add(_music!);
           _music = track;
         }
       }
       _musicToolsOpen = true;
-      _musicTrackSelected = true;
+      _musicTrackSelected = !deselect;
       _musicVolumeOpen = false;
       _musicEditOpen = false;
       _effectsToolsOpen = false;
@@ -4500,6 +4548,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             if (!identical(track, _music)) _selectMusicTrack(track);
             _commitMusicTimelineRange(start, end);
           },
+          onCommitMove: (start) => _commitMusicTimelineMove(track, start),
           onScrollTimeline: _scrollStripByDx,
           onDragStart: () => setState(() => _musicTrimDragging = true),
           onDragEnd: () => setState(() => _musicTrimDragging = false),
@@ -4510,7 +4559,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           lane(_otherMusicTracks[i], selected: false, showBackground: i == 0),
         lane(
           music,
-          selected: _musicTrackSelected || _musicToolsOpen,
+          selected: _musicTrackSelected,
           showBackground: _otherMusicTracks.isEmpty,
         ),
       ],
@@ -4534,7 +4583,6 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           (id: 'volume', label: 'Volume', asset: 'volume.png', icon: null),
           (id: 'delete', label: 'Delete', asset: 'delete.png', icon: null),
         ];
-    final color = active ? AppColors.textDark : AppColors.textMuted;
     return Container(
       height: rs.h(72),
       decoration: const BoxDecoration(
@@ -4560,37 +4608,49 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                         ),
                       ),
                     ),
-                  SizedBox(
-                    width: 72,
-                    child: InkWell(
-                      onTap: () => _handleMusicToolTap(actions[i].id),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Opacity(
-                        opacity: active || actions[i].id == 'add' ? 1 : 0.45,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (actions[i].asset != null)
-                              Image.asset(
-                                'assets/images/editor/music_tools/${actions[i].asset}',
-                                width: 28,
-                                height: 28,
-                                color: color,
-                                colorBlendMode: BlendMode.srcIn,
-                              )
-                            else
-                              Icon(actions[i].icon, size: 26, color: color),
-                            const SizedBox(height: 4),
-                            AppText(
-                              actions[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 10, color: color),
+                  Builder(
+                    builder: (_) {
+                      final action = actions[i];
+                      final enabled = action.id == 'add' ||
+                          (active && _music != null);
+                      final color = enabled
+                          ? AppColors.textDark
+                          : AppColors.textMuted;
+                      return SizedBox(
+                        width: 72,
+                        child: InkWell(
+                          onTap: enabled
+                              ? () => _handleMusicToolTap(action.id)
+                              : null,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Opacity(
+                            opacity: enabled ? 1 : 0.45,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (action.asset != null)
+                                  Image.asset(
+                                    'assets/images/editor/music_tools/${action.asset}',
+                                    width: 28,
+                                    height: 28,
+                                    color: color,
+                                    colorBlendMode: BlendMode.srcIn,
+                                  )
+                                else
+                                  Icon(action.icon, size: 26, color: color),
+                                const SizedBox(height: 4),
+                                AppText(
+                                  action.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 10, color: color),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ],
               ],
@@ -6874,12 +6934,11 @@ class _VideoEffectTimelineLaneState extends State<_VideoEffectTimelineLane> {
 
   (double, double) _range() {
     final videoDur = widget.videoDur;
-    final start = (_liveStart ?? widget.startSec).clamp(0.0, videoDur);
-    final end = (_liveEnd ?? widget.endSec ?? videoDur).clamp(
-      start + 0.5,
-      videoDur,
+    return clampTimelineRange(
+      start: _liveStart ?? widget.startSec,
+      end: _liveEnd ?? widget.endSec ?? videoDur,
+      duration: videoDur,
     );
-    return (start, end);
   }
 
   void _beginInteract() {
@@ -6891,9 +6950,11 @@ class _VideoEffectTimelineLaneState extends State<_VideoEffectTimelineLane> {
   }
 
   void _clampLive(double videoDur) {
-    const minLen = 0.5;
-    final s = (_liveStart ?? 0).clamp(0.0, videoDur - minLen);
-    final e = (_liveEnd ?? videoDur).clamp(s + minLen, videoDur);
+    final (s, e) = clampTimelineRange(
+      start: _liveStart ?? 0,
+      end: _liveEnd ?? videoDur,
+      duration: videoDur,
+    );
     _liveStart = s;
     _liveEnd = e;
   }
@@ -6903,10 +6964,13 @@ class _VideoEffectTimelineLaneState extends State<_VideoEffectTimelineLane> {
     final dSec = dxPx / widget.pixelsPerSecond;
     if (!_interacting) _beginInteract();
     setState(() {
+      final minLen = math.min(0.5, math.max(0.0, videoDur));
       if (isStart) {
-        _liveStart = (_liveStart! + dSec).clamp(0.0, _liveEnd! - 0.5);
+        final upper = math.max(0.0, _liveEnd! - minLen);
+        _liveStart = (_liveStart! + dSec).clamp(0.0, upper).toDouble();
       } else {
-        _liveEnd = (_liveEnd! + dSec).clamp(_liveStart! + 0.5, videoDur);
+        final lower = math.min(videoDur, _liveStart! + minLen);
+        _liveEnd = (_liveEnd! + dSec).clamp(lower, videoDur).toDouble();
       }
       _clampLive(videoDur);
     });
@@ -6917,8 +6981,12 @@ class _VideoEffectTimelineLaneState extends State<_VideoEffectTimelineLane> {
     final dSec = dxPx / widget.pixelsPerSecond;
     if (!_interacting) _beginInteract();
     setState(() {
+      _clampLive(videoDur);
       final len = _liveEnd! - _liveStart!;
-      final ns = (_liveStart! + dSec).clamp(0.0, videoDur - len);
+      final ns = (_liveStart! + dSec).clamp(
+        0.0,
+        math.max(0.0, videoDur - len),
+      ).toDouble();
       _liveStart = ns;
       _liveEnd = ns + len;
     });
@@ -7130,6 +7198,7 @@ class _VideoMusicTimelineLane extends StatefulWidget {
     required this.labelSize,
     required this.onSelect,
     required this.onCommitRange,
+    required this.onCommitMove,
     required this.onScrollTimeline,
     required this.onDragStart,
     required this.onDragEnd,
@@ -7147,6 +7216,7 @@ class _VideoMusicTimelineLane extends StatefulWidget {
   final double labelSize;
   final VoidCallback onSelect;
   final void Function(double start, double end) onCommitRange;
+  final void Function(double start) onCommitMove;
   final void Function(double dx) onScrollTimeline;
   final VoidCallback onDragStart;
   final VoidCallback onDragEnd;
@@ -7162,7 +7232,10 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
   double? _liveStart;
   double? _liveEnd;
   bool _interacting = false;
+  bool _moving = false;
   double _holdOriginDx = 0;
+  double? _holdGlobalX;
+  Timer? _moveAutoScrollTimer;
 
   @override
   void initState() {
@@ -7181,6 +7254,7 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
 
   @override
   void dispose() {
+    _moveAutoScrollTimer?.cancel();
     widget.stripController.removeListener(_onStrip);
     super.dispose();
   }
@@ -7192,26 +7266,28 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
   (double, double) _range() {
     final videoDur = widget.videoDur;
     final music = widget.music;
-    final start = (_liveStart ?? music.timelineStartSec).clamp(0.0, videoDur);
-    final end = (_liveEnd ?? music.timelineEndSec ?? videoDur).clamp(
-      start + 0.5,
-      videoDur,
+    return clampTimelineRange(
+      start: _liveStart ?? music.timelineStartSec,
+      end: _liveEnd ?? music.timelineEndSec ?? videoDur,
+      duration: videoDur,
     );
-    return (start, end);
   }
 
-  void _beginInteract() {
+  void _beginInteract({bool moving = false}) {
     final (s, e) = _range();
     _interacting = true;
+    _moving = moving;
     _liveStart = s;
     _liveEnd = e;
     widget.onDragStart();
   }
 
   void _clampLive(double videoDur) {
-    const minLen = 0.5;
-    final s = (_liveStart ?? 0).clamp(0.0, videoDur - minLen);
-    final e = (_liveEnd ?? videoDur).clamp(s + minLen, videoDur);
+    final (s, e) = clampTimelineRange(
+      start: _liveStart ?? 0,
+      end: _liveEnd ?? videoDur,
+      duration: videoDur,
+    );
     _liveStart = s;
     _liveEnd = e;
   }
@@ -7221,10 +7297,13 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
     final dSec = dxPx / widget.pixelsPerSecond;
     if (!_interacting) _beginInteract();
     setState(() {
+      final minLen = math.min(0.5, math.max(0.0, videoDur));
       if (isStart) {
-        _liveStart = (_liveStart! + dSec).clamp(0.0, _liveEnd! - 0.5);
+        final upper = math.max(0.0, _liveEnd! - minLen);
+        _liveStart = (_liveStart! + dSec).clamp(0.0, upper).toDouble();
       } else {
-        _liveEnd = (_liveEnd! + dSec).clamp(_liveStart! + 0.5, videoDur);
+        final lower = math.min(videoDur, _liveStart! + minLen);
+        _liveEnd = (_liveEnd! + dSec).clamp(lower, videoDur).toDouble();
       }
       _clampLive(videoDur);
     });
@@ -7233,22 +7312,60 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
   void _moveByDx(double dxPx) {
     final videoDur = widget.videoDur;
     final dSec = dxPx / widget.pixelsPerSecond;
-    if (!_interacting) _beginInteract();
+    if (!_interacting) _beginInteract(moving: true);
     setState(() {
+      _clampLive(videoDur);
       final len = _liveEnd! - _liveStart!;
-      final ns = (_liveStart! + dSec).clamp(0.0, videoDur - len);
+      final ns = (_liveStart! + dSec).clamp(
+        0.0,
+        math.max(0.0, videoDur - len),
+      ).toDouble();
       _liveStart = ns;
       _liveEnd = ns + len;
     });
   }
 
+  void _startMoveAutoScroll() {
+    _moveAutoScrollTimer ??= Timer.periodic(
+      const Duration(milliseconds: 30),
+      (_) {
+        if (!mounted || !_interacting || !_moving || _holdGlobalX == null) {
+          return;
+        }
+        final box = context.findRenderObject();
+        if (box is! RenderBox) return;
+        final left = box.localToGlobal(Offset.zero).dx;
+        final right = left + box.size.width;
+        const edge = 42.0;
+        final x = _holdGlobalX!;
+        final direction = x < left + edge
+            ? -1.0
+            : x > right - edge
+            ? 1.0
+            : 0.0;
+        if (direction == 0) return;
+        final step = direction * 7.0;
+        _moveByDx(step);
+        widget.onScrollTimeline(-step);
+      },
+    );
+  }
+
   void _commitInteract() {
+    _moveAutoScrollTimer?.cancel();
+    _moveAutoScrollTimer = null;
+    _holdGlobalX = null;
     if (!_interacting || _liveStart == null || _liveEnd == null) {
       widget.onDragEnd();
       return;
     }
-    widget.onCommitRange(_liveStart!, _liveEnd!);
+    if (_moving) {
+      widget.onCommitMove(_liveStart!);
+    } else {
+      widget.onCommitRange(_liveStart!, _liveEnd!);
+    }
     _interacting = false;
+    _moving = false;
     _liveStart = null;
     _liveEnd = null;
     widget.onDragEnd();
@@ -7331,19 +7448,20 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
       behavior: HitTestBehavior.opaque,
       dragStartBehavior: DragStartBehavior.down,
       onTap: widget.onSelect,
-      onLongPressStart: (_) {
+      onLongPressStart: (d) {
         if (!widget.selected) widget.onSelect();
-        _beginInteract();
-        _holdOriginDx = 0;
+        _beginInteract(moving: true);
+        _holdOriginDx = d.globalPosition.dx;
         HapticFeedback.selectionClick();
       },
       onLongPressMoveUpdate: (d) {
-        final dx = d.localOffsetFromOrigin.dx;
+        final dx = d.globalPosition.dx;
         final delta = dx - _holdOriginDx;
         _holdOriginDx = dx;
         if (delta.abs() <= 0.01) return;
+        _holdGlobalX = dx;
+        _startMoveAutoScroll();
         _moveByDx(delta);
-        widget.onScrollTimeline(-delta);
       },
       onLongPressEnd: (_) => _commitInteract(),
       onLongPressCancel: _commitInteract,
@@ -7376,7 +7494,7 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
     final posWidth = barWidth + (selected ? handleW * 2 : 0);
 
     return GestureDetector(
-      behavior: HitTestBehavior.translucent,
+      behavior: HitTestBehavior.deferToChild,
       onHorizontalDragUpdate: (d) {
         if (_interacting) return;
         widget.onScrollTimeline(d.delta.dx);
@@ -7389,10 +7507,12 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
             width: trackWidth,
             top: 2,
             bottom: 2,
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0x33F8BBD0),
-                borderRadius: BorderRadius.circular(2),
+            child: IgnorePointer(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0x33F8BBD0),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
           ),
