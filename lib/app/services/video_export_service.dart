@@ -66,6 +66,10 @@ class VideoExportSticker {
     required this.nx,
     required this.ny,
     required this.scale,
+    this.startSec = 0,
+    this.endSec = double.infinity,
+    this.mirrored = false,
+    this.quarterTurns = 0,
   });
 
   final String path;
@@ -73,6 +77,10 @@ class VideoExportSticker {
   final double nx;
   final double ny;
   final double scale;
+  final double startSec;
+  final double endSec;
+  final bool mirrored;
+  final int quarterTurns;
 }
 
 /// Snapshot of the video-editor preview, exported like a slideshow.
@@ -84,6 +92,7 @@ class VideoExportRequest {
     this.music,
     this.musicClips = const [],
     this.stickers = const [],
+    this.frameAsset,
   });
 
   final List<VideoExportClip> clips;
@@ -95,6 +104,7 @@ class VideoExportRequest {
   List<MusicTrack> get allMusicClips =>
       musicClips.isNotEmpty ? musicClips : [?music];
   final List<VideoExportSticker> stickers;
+  final String? frameAsset;
 
   double get durationSec {
     final sum = clips.fold<double>(0, (s, c) => s + c.timelineSec);
@@ -149,7 +159,8 @@ String? videoGradeFfmpegFilter(VideoGrade grade) {
   final m = grade.colorMatrix;
   if (m.length < 20) return null;
   String n(double v) => v.toStringAsFixed(5);
-  final mixer = 'colorchannelmixer='
+  final mixer =
+      'colorchannelmixer='
       'rr=${n(m[0])}:rg=${n(m[1])}:rb=${n(m[2])}:ra=${n(m[3])}:'
       'gr=${n(m[5])}:gg=${n(m[6])}:gb=${n(m[7])}:ga=${n(m[8])}:'
       'br=${n(m[10])}:bg=${n(m[11])}:bb=${n(m[12])}:ba=${n(m[13])}';
@@ -172,6 +183,7 @@ List<String> planVideoExportArguments({
   String? musicFilePath,
   List<String> musicFilePaths = const [],
   List<String> stickerFilePaths = const [],
+  String? frameFilePath,
 }) {
   if (request.clips.isEmpty) {
     throw StateError('No clips to export');
@@ -209,20 +221,27 @@ List<String> planVideoExportArguments({
   }
 
   final stickerInputs = <int>[];
-  final stickerCount = math.min(request.stickers.length, stickerFilePaths.length);
+  final stickerCount = math.min(
+    request.stickers.length,
+    stickerFilePaths.length,
+  );
   for (var i = 0; i < stickerCount; i++) {
     stickerInputs.add(args.where((a) => a == '-i').length);
-    args.addAll(['-i', stickerFilePaths[i]]);
+    args.addAll(['-loop', '1', '-framerate', '30', '-i', stickerFilePaths[i]]);
   }
 
-  final paths = musicFilePaths.isNotEmpty
-      ? musicFilePaths
-      : [?musicFilePath];
+  final paths = musicFilePaths.isNotEmpty ? musicFilePaths : [?musicFilePath];
   final musicInputs = <int>[];
   for (final path in paths) {
     musicInputs.add(args.where((a) => a == '-i').length);
     args.addAll(['-stream_loop', '-1', '-i', path]);
   }
+
+  final framePath = frameFilePath ?? request.frameAsset;
+  final frameInput = framePath == null
+      ? null
+      : args.where((a) => a == '-i').length;
+  if (framePath != null) args.addAll(['-loop', '1', '-i', framePath]);
 
   for (var i = 0; i < request.clips.length; i++) {
     final clip = request.clips[i];
@@ -298,9 +317,8 @@ List<String> planVideoExportArguments({
   var videoLabel = 'v0';
   var audioLabel = 'a0';
   if (request.clips.length > 1) {
-    final pairs = [
-      for (var i = 0; i < request.clips.length; i++) '[v$i][a$i]',
-    ].join();
+    final pairs = [for (var i = 0; i < request.clips.length; i++) '[v$i][a$i]']
+        .join();
     filters.add(
       '$pairs'
       'concat=n=${request.clips.length}:v=1:a=1[vcat][acat]',
@@ -310,6 +328,11 @@ List<String> planVideoExportArguments({
   }
 
   var outVideo = videoLabel;
+  if (frameInput != null) {
+    filters.add('[$frameInput:v]scale=$w:$h,format=rgba[frame]');
+    filters.add('[$outVideo][frame]overlay=0:0:format=auto[vframe]');
+    outVideo = 'vframe';
+  }
   final sideBase = math.min(w, h);
   for (var i = 0; i < stickerInputs.length; i++) {
     final sticker = request.stickers[i];
@@ -320,10 +343,21 @@ List<String> planVideoExportArguments({
     final next = 'ov$i';
     final x = (sticker.nx * w - side / 2).round();
     final y = (sticker.ny * h - side / 2).round();
+    final flip = sticker.mirrored ? ',hflip' : '';
+    final rotation = List.filled(
+      sticker.quarterTurns % 4,
+      ',transpose=clock',
+    ).join();
     filters.add(
-      '[${stickerInputs[i]}:v]scale=$side:$side:force_original_aspect_ratio=decrease,format=rgba[st$i]',
+      '[${stickerInputs[i]}:v]scale=$side:$side:force_original_aspect_ratio=decrease,format=rgba$flip$rotation[st$i]',
     );
-    filters.add('[$outVideo][st$i]overlay=x=$x:y=$y:format=auto[$next]');
+    final start = sticker.startSec.clamp(0.0, request.durationSec);
+    final end = sticker.endSec.clamp(start, request.durationSec);
+    final enable =
+        "gte(t\\,${start.toStringAsFixed(3)})*lt(t\\,${end.toStringAsFixed(3)})";
+    filters.add(
+      '[$outVideo][st$i]overlay=x=$x:y=$y:format=auto:enable=$enable[$next]',
+    );
     outVideo = next;
   }
   if (outVideo != 'vout') {
@@ -407,9 +441,9 @@ class VideoExportService {
 
     final musicPaths = <String>[];
     for (final music in request.allMusicClips) {
-      musicPaths.add(music.isAsset
-          ? await _copyAssetToTemp(music.path)
-          : music.path);
+      musicPaths.add(
+        music.isAsset ? await _copyAssetToTemp(music.path) : music.path,
+      );
     }
 
     final stickerPaths = <String>[];
@@ -426,8 +460,14 @@ class VideoExportService {
       } catch (_) {}
     }
 
+    final framePath = request.frameAsset == null
+        ? null
+        : await _copyAssetToTemp(request.frameAsset!);
+
     final docs = await getApplicationDocumentsDirectory();
-    final creations = Directory(p.join(docs.path, AppConstants.creationsFolder));
+    final creations = Directory(
+      p.join(docs.path, AppConstants.creationsFolder),
+    );
     if (!await creations.exists()) {
       await creations.create(recursive: true);
     }
@@ -442,12 +482,14 @@ class VideoExportService {
         grade: request.grade,
         musicClips: request.allMusicClips,
         stickers: stickers,
+        frameAsset: request.frameAsset,
       ),
       quality: quality,
       clipHasAudio: hasAudio,
       outputPath: output.path,
       musicFilePaths: musicPaths,
       stickerFilePaths: stickerPaths,
+      frameFilePath: framePath,
     );
 
     if (_cancel) return null;
@@ -528,7 +570,8 @@ List<String> _cropFilters(VideoClipCrop? crop) {
   final ch = crop.height.clamp(0.05, 1.0);
   final x = crop.left.clamp(0.0, 1 - cw);
   final y = crop.top.clamp(0.0, 1 - ch);
-  final cropped = (crop.left.abs() > 0.001) ||
+  final cropped =
+      (crop.left.abs() > 0.001) ||
       (crop.top.abs() > 0.001) ||
       (crop.width - 1).abs() > 0.001 ||
       (crop.height - 1).abs() > 0.001;

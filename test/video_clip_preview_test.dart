@@ -6,9 +6,12 @@ import 'package:clip_craft_slideshow/app/screens/video_editor_screen.dart';
 import 'package:clip_craft_slideshow/app/services/effects_catalog_api.dart';
 import 'package:clip_craft_slideshow/app/services/transition_catalog_api.dart';
 import 'package:clip_craft_slideshow/app/widgets/editor_media_sheets.dart';
+import 'package:clip_craft_slideshow/app/widgets/editTool_sheet.dart';
 import 'package:clip_craft_slideshow/app/widgets/effects_grid.dart';
+import 'package:clip_craft_slideshow/app/widgets/frame_picker_panel.dart';
 import 'package:clip_craft_slideshow/app/widgets/preparing_preview_overlay.dart';
 import 'package:clip_craft_slideshow/app/widgets/video_canvas.dart';
+import 'package:clip_craft_slideshow/app/widgets/video_sticker_sheet.dart';
 import 'package:clip_craft_slideshow/app/widgets/video_transition.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -175,9 +178,244 @@ Future<void> _selectTransition(WidgetTester tester, String name) async {
 }
 
 void main() {
-  testWidgets('music Split is available only while selected', (
+  testWidgets('Done opens sticker tools with the last picked bar selected', (
     tester,
   ) async {
+    await _openEditor(tester, _PreviewPlatform());
+    const sticker = 'assets/images/editor/stickers/sticker_02_whale.png';
+    await tester.tap(find.text('Sticker'));
+    await tester.pump();
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byKey(const ValueKey(sticker)));
+      await tester.pump();
+      expect(find.byType(VideoStickerSheet), findsOneWidget);
+    }
+    await tester.tap(
+      find.descendant(
+        of: find.byType(VideoStickerSheet),
+        matching: find.byIcon(Icons.check),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(VideoStickerSheet), findsNothing);
+    expect(find.text('Sticker 2'), findsOneWidget);
+    for (final label in ['Split', 'Delete', 'Mirror', 'Rotate']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('picked emoji is stored as a file for draft and export', (
+    tester,
+  ) async {
+    final cache = Directory.systemTemp.createTempSync('video-emoji-');
+    addTearDown(() => cache.deleteSync(recursive: true));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (_) async => cache.path,
+    );
+    await _openEditor(tester, _PreviewPlatform());
+    await tester.tap(find.text('Sticker'));
+    await tester.pump();
+    final sheet = tester.widget<VideoStickerSheet>(
+      find.byType(VideoStickerSheet),
+    );
+    await tester.runAsync(() async {
+      sheet.onSelected(
+        MemoryImage(
+          Uint8List.fromList(img.encodePng(img.Image(width: 2, height: 2))),
+        ),
+      );
+      final directory = Directory('${cache.path}/video_stickers');
+      for (var attempt = 0; attempt < 30; attempt++) {
+        if (directory.existsSync() && directory.listSync().isNotEmpty) break;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await tester.pump();
+    final emojiFiles = Directory('${cache.path}/video_stickers').listSync();
+    expect(emojiFiles, hasLength(1));
+    expect(find.byType(VideoStickerSheet), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(VideoStickerSheet),
+        matching: find.byIcon(Icons.check),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(VideoStickerSheet), findsNothing);
+    expect(find.text('Sticker 1'), findsOneWidget);
+    expect(find.text('Mirror'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('overlapping sticker bars stack and can be trimmed', (
+    tester,
+  ) async {
+    const sticker = 'assets/images/editor/stickers/sticker_02_whale.png';
+    await _openEditor(
+      tester,
+      _PreviewPlatform(),
+      initialDraft: {
+        'stickers': [
+          {
+            'id': 'first',
+            'path': sticker,
+            'isAsset': true,
+            'startSec': 0,
+            'endSec': 3,
+          },
+          {
+            'id': 'second',
+            'path': sticker,
+            'isAsset': true,
+            'startSec': 0,
+            'endSec': 2,
+          },
+        ],
+      },
+    );
+    final first = find.byKey(const ValueKey('sticker-bar-first'));
+    final second = find.byKey(const ValueKey('sticker-bar-second'));
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    expect(
+      tester.getTopLeft(second).dy,
+      greaterThan(tester.getTopLeft(first).dy),
+    );
+    expect(find.byKey(const ValueKey('sticker-line-first')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sticker-line-first')));
+    await tester.pump();
+    final originalWidth = tester.getSize(first).width;
+    await tester.drag(
+      find.byKey(const ValueKey('sticker-end-first')),
+      const Offset(-35, 0),
+    );
+    await tester.pump();
+    expect(tester.getSize(first).width, lessThan(originalWidth));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('selected sticker tools split, transform, and delete', (
+    tester,
+  ) async {
+    const sticker = 'assets/images/editor/stickers/sticker_02_whale.png';
+    await _openEditor(
+      tester,
+      _PreviewPlatform(),
+      initialDraft: {
+        'stickers': [
+          {
+            'id': 'first',
+            'path': sticker,
+            'isAsset': true,
+            'startSec': 0,
+            'endSec': 3,
+          },
+        ],
+      },
+    );
+    await tester.tap(find.byKey(const ValueKey('sticker-line-first')));
+    await tester.pump();
+    await tester.tap(find.text('Mirror'));
+    await tester.tap(find.text('Rotate'));
+    await tester.pump();
+
+    final strip = tester
+        .widget<ListView>(
+          find.byWidgetPredicate(
+            (widget) => widget is ListView && widget.controller != null,
+          ),
+        )
+        .controller!;
+    strip.jumpTo(44 * 360 / 390);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(
+      tester
+          .widget<InkWell>(
+            find.ancestor(
+              of: find.text('Split'),
+              matching: find.byType(InkWell),
+            ),
+          )
+          .onTap,
+      isNotNull,
+    );
+    await tester.tap(find.text('Split'));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('sticker-line-first')), findsOneWidget);
+    final selectedHandle = find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith('sticker-end-'),
+    );
+    expect(selectedHandle, findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pump();
+    expect(selectedHandle, findsNothing);
+    expect(find.byKey(const ValueKey('sticker-line-first')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('video Frame tab uses slideshow picker and retains selection', (
+    tester,
+  ) async {
+    await _openEditor(tester, _PreviewPlatform());
+    final toolbar = find.ancestor(
+      of: find.text('Music'),
+      matching: find.byType(ListView),
+    );
+    await tester.drag(toolbar, const Offset(-360, 0));
+    await tester.pump();
+    final frameTool = find.text('Frame');
+    expect(frameTool, findsOneWidget);
+    await tester.tap(frameTool);
+    await tester.pump();
+    expect(find.byType(FramePickerPanel), findsOneWidget);
+    expect(
+      tester
+          .widget<FramePickerPanel>(find.byType(FramePickerPanel))
+          .selectedAsset,
+      isNull,
+    );
+
+    await tester.tap(find.text('Frame 01'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<FramePickerPanel>(find.byType(FramePickerPanel))
+          .selectedAsset,
+      'assets/frames/frame_01.png',
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SectionSheet),
+        matching: find.byIcon(Icons.check),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(FramePickerPanel), findsNothing);
+
+    await tester.tap(frameTool);
+    await tester.pump();
+    expect(
+      tester
+          .widget<FramePickerPanel>(find.byType(FramePickerPanel))
+          .selectedAsset,
+      'assets/frames/frame_01.png',
+    );
+    await tester.tap(find.text('Default'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<FramePickerPanel>(find.byType(FramePickerPanel))
+          .selectedAsset,
+      isNull,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('music Split is available only while selected', (tester) async {
     await _openEditor(
       tester,
       _PreviewPlatform(),

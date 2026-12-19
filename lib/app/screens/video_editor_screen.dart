@@ -1,4 +1,5 @@
 import 'package:clip_craft_slideshow/app/l10n/localized_text.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -22,6 +23,7 @@ import '../core/responsive/app_responsive.dart';
 import '../core/theme/app_theme.dart';
 import '../models/models.dart';
 import '../models/music_timeline.dart';
+import '../models/sticker_timeline.dart';
 import '../models/video_grade.dart';
 import '../models/video_reveal_anim.dart';
 import '../services/effect_overlay_service.dart';
@@ -33,6 +35,7 @@ import '../services/fx_catalog_api.dart';
 import '../services/text_overlay_host.dart';
 import '../widgets/editTool_sheet.dart';
 import '../widgets/editor_media_sheets.dart';
+import '../widgets/frame_picker_panel.dart';
 import '../widgets/media_thumb.dart';
 import '../widgets/music_edit_sheet.dart';
 import '../widgets/preparing_preview_overlay.dart';
@@ -51,6 +54,7 @@ enum VideoEditorTool {
   effects,
   filters,
   sticker,
+  frame,
   aspectRatio,
   background,
 }
@@ -70,6 +74,10 @@ class _PlacedVideoSticker {
     this.nx = 0.72,
     this.ny = 0.22,
     this.scale = 1,
+    this.startSec = 0,
+    this.endSec = double.infinity,
+    this.mirrored = false,
+    this.quarterTurns = 0,
   });
 
   final String id;
@@ -77,9 +85,22 @@ class _PlacedVideoSticker {
   double nx;
   double ny;
   double scale;
+  double startSec;
+  double endSec;
+  bool mirrored;
+  int quarterTurns;
 
-  _PlacedVideoSticker copy() =>
-      _PlacedVideoSticker(id: id, image: image, nx: nx, ny: ny, scale: scale);
+  _PlacedVideoSticker copy() => _PlacedVideoSticker(
+    id: id,
+    image: image,
+    nx: nx,
+    ny: ny,
+    scale: scale,
+    startSec: startSec,
+    endSec: endSec,
+    mirrored: mirrored,
+    quarterTurns: quarterTurns,
+  );
 }
 
 /// CapCut-style video editor chrome with ClipCraft (slideshow) colors.
@@ -368,10 +389,12 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   bool _expandedFilters = false;
   VideoGrade _savedGrade = const VideoGrade();
   VideoGrade _draftGrade = const VideoGrade();
+  String? _selectedFrameAsset;
   bool get _filterSheetOpen => _tool == VideoEditorTool.filters;
 
   /// Committed music on the timeline (after Music ✓).
   MusicTrack? _music;
+
   /// Other committed clips; [_music] is the clip selected for editing.
   final List<MusicTrack> _otherMusicTracks = [];
   bool _addingMusic = false;
@@ -380,10 +403,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   Future<void> _bgmSyncQueue = Future<void>.value();
   int _bgmSyncRequest = 0;
 
-  List<MusicTrack> get _allMusicTracks => [
-    ?_music,
-    ..._otherMusicTracks,
-  ]..sort((a, b) => a.timelineStartSec.compareTo(b.timelineStartSec));
+  List<MusicTrack> get _allMusicTracks =>
+      [?_music, ..._otherMusicTracks]
+        ..sort((a, b) => a.timelineStartSec.compareTo(b.timelineStartSec));
 
   /// Draft selection while the Music picker is open (audition only).
   MusicTrack? _musicDraft;
@@ -407,6 +429,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   OverlayEffect? _overlayEffect;
   final List<_PlacedVideoSticker> _placedStickers = [];
   String? _selectedStickerId;
+  bool _stickerTrimDragging = false;
   bool _expandedStickers = false;
   List<_PlacedVideoSticker> _stickersBeforeEdit = const [];
 
@@ -442,11 +465,12 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   bool get _bgSheetOpen => _bgToolsOpen && _bgToolSheet != null;
 
-  /// Clip Edit / Music / Effects / Text tools open — AppBar back + Export hide.
+  /// Clip Edit / Music / Effects / Text / Frame tools open — hide Export.
   /// Ratio / Background keep Export (CapCut canvas tools).
   bool get _navbarToolActive =>
       _editingCut != null ||
       _selectedClipIndex != null ||
+      _selectedStickerId != null ||
       _musicToolsOpen ||
       _effectsToolsOpen ||
       _textToolsOpen ||
@@ -458,7 +482,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _tool == VideoEditorTool.edit ||
       _tool == VideoEditorTool.text ||
       _tool == VideoEditorTool.music ||
-      _tool == VideoEditorTool.effects;
+      _tool == VideoEditorTool.effects ||
+      _tool == VideoEditorTool.frame;
   bool _loadingClip = false;
   bool _savingVideoDraft = false;
 
@@ -522,11 +547,14 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     if (hold != null && !hold.isCompleted) hold.complete();
   }
 
-  double get _pixelsPerSecond => AppResponsive.of(context).w(44) * _timelineZoom;
+  double get _pixelsPerSecond =>
+      AppResponsive.of(context).w(44) * _timelineZoom;
   double get _thumbH => AppResponsive.of(context).h(60);
   double get _plusW => AppResponsive.of(context).w(52);
   double get _stripPadLeft => AppResponsive.of(context).w(16);
-  double get _timelinePanelH => AppResponsive.of(context).h(200);
+  double get _timelinePanelH =>
+      AppResponsive.of(context).h(200 + math.min(_stickerLaneCount, 3) * 34);
+
   double get _timelineHeaderH => AppResponsive.of(context).h(48);
 
   @override
@@ -540,8 +568,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     if (_clips.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: AppText('No videos selected')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: AppText('No videos selected')));
         context.pop();
       });
       return;
@@ -627,6 +656,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     _aspectPreset = AspectPreset.values
         .where((v) => v.name == aspect)
         .firstOrNull;
+    final savedFrame = draft['selectedFrameAsset'] as String?;
+    _selectedFrameAsset = FrameAsset.all
+        .where((frame) => frame.assetPath == savedFrame)
+        .firstOrNull
+        ?.assetPath;
     _cuts
       ..clear()
       ..addAll(
@@ -646,17 +680,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         }),
       );
     MusicTrack readMusic(Map music) => MusicTrack(
-        path: music['path'] as String? ?? '',
-        title: music['title'] as String? ?? '',
-        isAsset: music['isAsset'] == true,
-        volume: (music['volume'] as num?)?.toInt() ?? 100,
-        timelineStartSec: (music['timelineStartSec'] as num?)?.toDouble() ?? 0,
-        timelineEndSec: (music['timelineEndSec'] as num?)?.toDouble(),
-        clipStartSec: (music['clipStartSec'] as num?)?.toDouble() ?? 0,
-        clipEndSec: (music['clipEndSec'] as num?)?.toDouble(),
-        fadeIn: music['fadeIn'] == true,
-        fadeOut: music['fadeOut'] == true,
-      );
+      path: music['path'] as String? ?? '',
+      title: music['title'] as String? ?? '',
+      isAsset: music['isAsset'] == true,
+      volume: (music['volume'] as num?)?.toInt() ?? 100,
+      timelineStartSec: (music['timelineStartSec'] as num?)?.toDouble() ?? 0,
+      timelineEndSec: (music['timelineEndSec'] as num?)?.toDouble(),
+      clipStartSec: (music['clipStartSec'] as num?)?.toDouble() ?? 0,
+      clipEndSec: (music['clipEndSec'] as num?)?.toDouble(),
+      fadeIn: music['fadeIn'] == true,
+      fadeOut: music['fadeOut'] == true,
+    );
     final savedMusicClips = draft['musicClips'];
     if (savedMusicClips is List) {
       final restored = savedMusicClips.whereType<Map>().map(readMusic).toList();
@@ -683,6 +717,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             nx: (item['nx'] as num?)?.toDouble() ?? .72,
             ny: (item['ny'] as num?)?.toDouble() ?? .22,
             scale: (item['scale'] as num?)?.toDouble() ?? 1,
+            startSec: (item['startSec'] as num?)?.toDouble() ?? 0,
+            endSec: (item['endSec'] as num?)?.toDouble() ?? double.infinity,
+            mirrored: item['mirrored'] == true,
+            quarterTurns: (item['quarterTurns'] as num?)?.toInt() ?? 0,
           );
         }),
       );
@@ -812,6 +850,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         {'id': cut.video?.effect.id, 'seconds': cut.seconds},
     ],
     'aspectPreset': _aspectPreset?.name,
+    'selectedFrameAsset': _selectedFrameAsset,
     'overlayEffectId': _overlayEffect?.id,
     'effectStartSec': _effectStartSec,
     'effectEndSec': _effectEndSec,
@@ -825,6 +864,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             'nx': sticker.nx,
             'ny': sticker.ny,
             'scale': sticker.scale,
+            'startSec': sticker.startSec,
+            'endSec': sticker.endSec.isFinite ? sticker.endSec : null,
+            'mirrored': sticker.mirrored,
+            'quarterTurns': sticker.quarterTurns,
           },
     ],
     'textOverlays': [
@@ -925,7 +968,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       if (!mounted) return;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
-        SnackBar(content: const AppText('Could not save draft. Please try again.')),
+        SnackBar(
+          content: const AppText('Could not save draft. Please try again.'),
+        ),
       );
       setState(() => _savingVideoDraft = false);
     }
@@ -1436,6 +1481,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     setState(() {
       _scrubPositionSec = null;
       _selectedClipIndex = index;
+      _selectedStickerId = null;
       _tool = null;
       _animSheetOpen = false;
       _speedSheetOpen = false;
@@ -1485,9 +1531,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           !_autoBgmSyncing &&
           (!identical(active, _bgmTrack) || !_bgmPlayer.playing)) {
         _autoBgmSyncing = true;
-        unawaited(_syncBgmToPlayhead().whenComplete(() {
-          _autoBgmSyncing = false;
-        }));
+        unawaited(
+          _syncBgmToPlayhead().whenComplete(() {
+            _autoBgmSyncing = false;
+          }),
+        );
       }
     }
 
@@ -1599,7 +1647,12 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
           _animPreviewReady = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: AppText('Could not download {0}', arguments: [tr(anim.name)])),
+          SnackBar(
+            content: AppText(
+              'Could not download {0}',
+              arguments: [tr(anim.name)],
+            ),
+          ),
         );
         return;
       }
@@ -1753,44 +1806,44 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   void _startReorderAutoScroll() {
     _reorderAutoScrollTimer?.cancel();
-    _reorderAutoScrollTimer = Timer.periodic(
-      const Duration(milliseconds: 30),
-      (_) {
-        final globalX = _reorderDragGlobalX;
-        if (!mounted || globalX == null ||
-            _stripController.positions.length != 1) {
-          return;
-        }
-        final renderObject = _filmstripViewportKey.currentContext
-            ?.findRenderObject();
-        if (renderObject is! RenderBox) return;
+    _reorderAutoScrollTimer = Timer.periodic(const Duration(milliseconds: 30), (
+      _,
+    ) {
+      final globalX = _reorderDragGlobalX;
+      if (!mounted ||
+          globalX == null ||
+          _stripController.positions.length != 1) {
+        return;
+      }
+      final renderObject = _filmstripViewportKey.currentContext
+          ?.findRenderObject();
+      if (renderObject is! RenderBox) return;
 
-        final left = renderObject.localToGlobal(Offset.zero).dx;
-        final x = globalX - left;
-        final width = renderObject.size.width;
-        final edge = AppResponsive.of(context).w(56);
-        var direction = 0.0;
-        var proximity = 0.0;
-        if (x < edge) {
-          direction = -1;
-          proximity = ((edge - x) / edge).clamp(0.0, 1.0);
-        } else if (x > width - edge) {
-          direction = 1;
-          proximity = ((x - (width - edge)) / edge).clamp(0.0, 1.0);
-        }
-        if (direction == 0) return;
+      final left = renderObject.localToGlobal(Offset.zero).dx;
+      final x = globalX - left;
+      final width = renderObject.size.width;
+      final edge = AppResponsive.of(context).w(56);
+      var direction = 0.0;
+      var proximity = 0.0;
+      if (x < edge) {
+        direction = -1;
+        proximity = ((edge - x) / edge).clamp(0.0, 1.0);
+      } else if (x > width - edge) {
+        direction = 1;
+        proximity = ((x - (width - edge)) / edge).clamp(0.0, 1.0);
+      }
+      if (direction == 0) return;
 
-        final delta = direction * (2 + proximity * 10);
-        final position = _stripController.position;
-        final next = (position.pixels + delta)
-            .clamp(0.0, position.maxScrollExtent)
-            .toDouble();
-        if ((next - position.pixels).abs() < 0.5) return;
-        _syncingStrip = true;
-        _stripController.jumpTo(next);
-        _syncingStrip = false;
-      },
-    );
+      final delta = direction * (2 + proximity * 10);
+      final position = _stripController.position;
+      final next = (position.pixels + delta)
+          .clamp(0.0, position.maxScrollExtent)
+          .toDouble();
+      if ((next - position.pixels).abs() < 0.5) return;
+      _syncingStrip = true;
+      _stripController.jumpTo(next);
+      _syncingStrip = false;
+    });
   }
 
   void _stopReorderAutoScroll() {
@@ -1832,11 +1885,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     if (!_timelinePointers.containsKey(event.pointer)) return;
     _timelinePointers[event.pointer] = event.localPosition;
     if (!_timelinePinching || _pinchStartDistance <= 0) return;
-    final zoom = (_pinchStartZoom *
-            _timelinePointerDistance() /
-            _pinchStartDistance)
-        .clamp(0.35, 4.0)
-        .toDouble();
+    final zoom =
+        (_pinchStartZoom * _timelinePointerDistance() / _pinchStartDistance)
+            .clamp(0.35, 4.0)
+            .toDouble();
     setState(() => _timelineZoom = zoom);
     final focalX = _timelinePointerCenterX();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2514,6 +2566,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         _speedSheetOpen = false;
         _textToolsOpen = false;
         _selectedClipIndex = null;
+        _selectedStickerId = null;
       });
       return;
     }
@@ -2534,6 +2587,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         _speedSheetOpen = false;
         _textToolsOpen = false;
         _selectedClipIndex = null;
+        _selectedStickerId = null;
       });
       return;
     }
@@ -2555,6 +2609,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         _speedSheetOpen = false;
         _textToolsOpen = false;
         _selectedClipIndex = null;
+        _selectedStickerId = null;
       });
       return;
     }
@@ -2573,6 +2628,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _textToolsOpen = false;
       _selectedTextOverlayId = null;
       _selectedClipIndex = null;
+      _selectedStickerId = null;
       _bgToolsOpen = false;
       _bgToolSheet = null;
       // Ratio / Filters / … replace Music/Effects tool chrome.
@@ -2925,6 +2981,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                                       ),
                                     ),
                                   ),
+                                  if (_selectedFrameAsset != null)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: Image.asset(
+                                          _selectedFrameAsset!,
+                                          key: ValueKey(_selectedFrameAsset),
+                                          fit: BoxFit.fill,
+                                          filterQuality: FilterQuality.medium,
+                                        ),
+                                      ),
+                                    ),
                                   ?_cutOverlay(),
                                   // CapCut live text: move / rotate / scale handles.
                                   LiveTextOverlaysLayer(
@@ -3042,7 +3109,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                               // Ratio / BG / Volume replace filmstrip;
                               // navbar stays.
                               Expanded(
-                                child: _ratioSheetOpen
+                                child: _tool == VideoEditorTool.frame
+                                    ? _buildFrameSheet(rs)
+                                    : _ratioSheetOpen
                                     ? _buildRatioToolSheet(rs)
                                     : _bgSheetOpen
                                     ? _buildBgToolSheet(rs)
@@ -3062,6 +3131,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                               ),
                               if (_selectedClipIndex != null)
                                 _buildClipToolsNavbar(rs)
+                              else if (_selectedStickerId != null)
+                                _buildStickerEditorToolbar(rs)
                               else if (_musicToolsOpen)
                                 _buildMusicEditorToolbar(rs)
                               else if (_effectsToolsOpen)
@@ -3177,6 +3248,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       aspectRatio: _aspectPreset?.ratio ?? _originalRatio,
       grade: _filterSheetOpen ? _draftGrade : _savedGrade,
       musicClips: _allMusicTracks,
+      frameAsset: _selectedFrameAsset,
       stickers: [
         for (final sticker in _placedStickers) ?_exportSticker(sticker),
       ],
@@ -3185,6 +3257,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   VideoExportSticker? _exportSticker(_PlacedVideoSticker sticker) {
     final image = sticker.image;
+    final (start, end) = _stickerRange(sticker);
     if (image is AssetImage) {
       return VideoExportSticker(
         path: image.assetName,
@@ -3192,6 +3265,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         nx: sticker.nx,
         ny: sticker.ny,
         scale: sticker.scale,
+        startSec: start,
+        endSec: end,
+        mirrored: sticker.mirrored,
+        quarterTurns: sticker.quarterTurns,
       );
     }
     if (image is FileImage) {
@@ -3201,6 +3278,10 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         nx: sticker.nx,
         ny: sticker.ny,
         scale: sticker.scale,
+        startSec: start,
+        endSec: end,
+        mirrored: sticker.mirrored,
+        quarterTurns: sticker.quarterTurns,
       );
     }
     return null;
@@ -3300,11 +3381,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final m = _music;
     if (m == null) return;
     final total = _totalDurationSec;
-    final (s, e) = clampTimelineRange(
-      start: start,
-      end: end,
-      duration: total,
-    );
+    final (s, e) = clampTimelineRange(start: start, end: end, duration: total);
     try {
       final result = insertMusicClip(
         clips: _otherMusicTracks,
@@ -3315,7 +3392,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         _music = result.inserted;
         _otherMusicTracks
           ..clear()
-          ..addAll(result.clips.where((track) => !identical(track, result.inserted)));
+          ..addAll(
+            result.clips.where((track) => !identical(track, result.inserted)),
+          );
         _bgmTrack = null;
       });
     } on StateError {
@@ -3391,9 +3470,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         }
         _bgmPath = m.path;
       }
-      if (!mounted ||
-          gen != _playToggleGen ||
-          request != _bgmSyncRequest) {
+      if (!mounted || gen != _playToggleGen || request != _bgmSyncRequest) {
         return;
       }
       final clipStart = m.clipStartSec;
@@ -3418,9 +3495,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         vol = math.min(vol, target * (remain / fadeDur).clamp(0.0, 1.0));
       }
       await _bgmPlayer.setVolume(vol);
-      if (!mounted ||
-          gen != _playToggleGen ||
-          request != _bgmSyncRequest) {
+      if (!mounted || gen != _playToggleGen || request != _bgmSyncRequest) {
         return;
       }
       // Loop the source clip when the timeline window is longer (CapCut).
@@ -3468,7 +3543,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
             0.5,
             36000.0,
           );
-      final start = _addingMusic ? _globalPositionSec : (_music?.timelineStartSec ?? 0);
+      final start = _addingMusic
+          ? _globalPositionSec
+          : (_music?.timelineStartSec ?? 0);
       final end = math.min(total, start + musicDur).toDouble();
       final incoming = draft.copyWith(
         duration: probed != null
@@ -3487,7 +3564,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         );
       } on StateError {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: AppText('Move the playhead to an empty music position.')),
+          const SnackBar(
+            content: AppText('Move the playhead to an empty music position.'),
+          ),
         );
         return;
       }
@@ -3498,9 +3577,15 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         _music = committed.inserted;
         _otherMusicTracks
           ..clear()
-          ..addAll(committed.clips.where((track) => !identical(track, committed.inserted)));
+          ..addAll(
+            committed.clips.where(
+              (track) => !identical(track, committed.inserted),
+            ),
+          );
       } else if (!_addingMusic && !unchanged) {
-        _music = _otherMusicTracks.isEmpty ? null : _otherMusicTracks.removeLast();
+        _music = _otherMusicTracks.isEmpty
+            ? null
+            : _otherMusicTracks.removeLast();
       }
       _musicDraft = null;
       _addingMusic = false;
@@ -3529,7 +3614,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   Future<void> _clearCommittedMusic() async {
     setState(() {
-      _music = _otherMusicTracks.isEmpty ? null : _otherMusicTracks.removeLast();
+      _music = _otherMusicTracks.isEmpty
+          ? null
+          : _otherMusicTracks.removeLast();
       _musicDraft = null;
       _musicTrackSelected = _music != null;
       _musicVolumeOpen = false;
@@ -3552,14 +3639,19 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     try {
       final result = insertMusicClip(
         clips: _otherMusicTracks,
-        incoming: updated.copyWith(timelineStartSec: start, timelineEndSec: end),
+        incoming: updated.copyWith(
+          timelineStartSec: start,
+          timelineEndSec: end,
+        ),
         timelineDuration: total,
       );
       setState(() {
         _music = result.inserted;
         _otherMusicTracks
           ..clear()
-          ..addAll(result.clips.where((track) => !identical(track, result.inserted)));
+          ..addAll(
+            result.clips.where((track) => !identical(track, result.inserted)),
+          );
         _musicEditOpen = false;
         _bgmPath = null;
         _bgmTrack = null;
@@ -3623,9 +3715,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final selected = _music;
     if (selected == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: AppText('Select a music clip to split it.'),
-        ),
+        const SnackBar(content: AppText('Select a music clip to split it.')),
       );
       return;
     }
@@ -3641,7 +3731,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       return;
     }
 
-    final sourceEnd = selected.clipEndSec ??
+    final sourceEnd =
+        selected.clipEndSec ??
         (selected.duration?.inMilliseconds.toDouble() ?? 0) / 1000.0;
     final sourceAtSplit = selected.clipStartSec + splitSec - start;
     if (sourceEnd > 0 && sourceAtSplit >= sourceEnd - 0.05) {
@@ -3874,6 +3965,17 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   ),
                 );
               }
+              if (_selectedStickerId != null) {
+                return IconButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: () => setState(() => _selectedStickerId = null),
+                  icon: Icon(
+                    Icons.check,
+                    color: AppColors.primary,
+                    size: rs.r(24),
+                  ),
+                );
+              }
               return Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,
@@ -3900,6 +4002,32 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
 
   bool get _hasMusicLane => _music != null;
   bool get _hasEffectLane => _overlayEffect != null;
+  (double, double) _stickerRange(_PlacedVideoSticker sticker) {
+    final total = _totalDurationSec;
+    final minimum = math.min(0.5, total);
+    final start = sticker.startSec.clamp(0.0, total - minimum).toDouble();
+    final end = sticker.endSec.clamp(start + minimum, total).toDouble();
+    return (start, end);
+  }
+
+  List<int> get _stickerLaneIndices {
+    final spans = <({double start, double end})>[];
+    for (final sticker in _placedStickers) {
+      final (start, end) = _stickerRange(sticker);
+      spans.add((start: start, end: end));
+    }
+    return stickerTimelineLanes(spans);
+  }
+
+  int get _stickerLaneCount {
+    final lanes = _stickerLaneIndices;
+    return lanes.isEmpty ? 0 : lanes.reduce(math.max) + 1;
+  }
+
+  int? get _selectedStickerLane {
+    final index = _placedStickers.indexWhere((s) => s.id == _selectedStickerId);
+    return index < 0 ? null : _stickerLaneIndices[index];
+  }
 
   double _cutTime(int index) {
     var time = 0.0;
@@ -4170,6 +4298,25 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     final totalW = _totalDurationSec * pps;
     final hasMusic = _hasMusicLane;
     final hasEffect = _hasEffectLane;
+    final stickerLanes = _stickerLaneIndices;
+    final stickerRows = stickerLanes.isEmpty
+        ? 0
+        : stickerLanes.reduce(math.max) + 1;
+    final visibleStickerRows = math.min(stickerRows, 3);
+    final selectedStickerLane = _selectedStickerLane;
+    final stickerLaneHeights = [
+      for (var row = 0; row < stickerRows; row++)
+        rs.h(row == selectedStickerLane ? 34 : 12),
+    ];
+    final stickerLaneTops = <double>[];
+    var stickerTotalH = 0.0;
+    for (final laneHeight in stickerLaneHeights) {
+      stickerLaneTops.add(stickerTotalH);
+      stickerTotalH += laneHeight;
+    }
+    final visibleStickerH = stickerLaneHeights
+        .take(visibleStickerRows)
+        .fold<double>(0, (sum, height) => sum + height);
     final lineH = rs.h(6);
     // CapCut: full purple bar when tools open / track selected.
     final effectLaneH = (_effectsToolsOpen || _effectsTrackSelected)
@@ -4180,11 +4327,11 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
         : lineH;
     final rulerH = rs.h(18);
     final gapH = rs.h(4);
-    final underH = (!hasMusic && !hasEffect)
-        ? 0.0
-        : (hasMusic && hasEffect
-              ? effectLaneH + musicLaneH + rs.h(6)
-              : (hasEffect ? effectLaneH : musicLaneH) + rs.h(4));
+    final underH =
+        (hasEffect ? effectLaneH + rs.h(4) : 0.0) +
+        (hasMusic ? musicLaneH + rs.h(4) : 0.0) +
+        (hasEffect && hasMusic ? rs.h(2) : 0.0) +
+        (stickerRows > 0 ? visibleStickerH + rs.h(4) : 0.0);
     const handleW = _SelectedVideoClip.handleW;
 
     return Listener(
@@ -4193,251 +4340,528 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       onPointerUp: _onTimelinePointerUp,
       onPointerCancel: _onTimelinePointerUp,
       child: GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: () {
-        if (_musicToolsOpen && _musicTrackSelected) {
-          setState(() => _musicTrackSelected = false);
-        } else if (_selectedClipIndex != null) {
-          _clearClipSelection();
-        }
-      },
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: ListView(
-              key: _filmstripViewportKey,
-              controller: _stripController,
-              scrollDirection: Axis.horizontal,
-              physics:
-                  (_trimDragging ||
-                      _musicTrimDragging ||
-                      _effectTrimDragging ||
-                      _timelinePinching)
-                  ? const NeverScrollableScrollPhysics()
-                  : const BouncingScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(leftPad, 0, playheadX, 0),
-              children: [
-                SizedBox(
-                  width: totalW,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        height: rulerH,
-                        width: totalW,
-                        child: CustomPaint(
-                          painter: _TimelineRulerPainter(
-                            totalSec: _totalDurationSec,
-                            pixelsPerSecond: pps,
-                            labelStyle: TextStyle(
-                              fontSize: rs.sp(10),
-                              color: AppColors.textMuted,
-                              fontWeight: FontWeight.w500,
+        behavior: HitTestBehavior.translucent,
+        onTap: () {
+          if (_musicToolsOpen && _musicTrackSelected) {
+            setState(() => _musicTrackSelected = false);
+          } else if (_selectedStickerId != null) {
+            setState(() => _selectedStickerId = null);
+          } else if (_selectedClipIndex != null) {
+            _clearClipSelection();
+          }
+        },
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ListView(
+                key: _filmstripViewportKey,
+                controller: _stripController,
+                scrollDirection: Axis.horizontal,
+                physics:
+                    (_trimDragging ||
+                        _musicTrimDragging ||
+                        _effectTrimDragging ||
+                        _stickerTrimDragging ||
+                        _timelinePinching)
+                    ? const NeverScrollableScrollPhysics()
+                    : const BouncingScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(leftPad, 0, playheadX, 0),
+                children: [
+                  SizedBox(
+                    width: totalW,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          height: rulerH,
+                          width: totalW,
+                          child: CustomPaint(
+                            painter: _TimelineRulerPainter(
+                              totalSec: _totalDurationSec,
+                              pixelsPerSecond: pps,
+                              labelStyle: TextStyle(
+                                fontSize: rs.sp(10),
+                                color: AppColors.textMuted,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      SizedBox(height: gapH),
-                      SizedBox(
-                        height: thumbH,
-                        width: totalW,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Row(
-                              children: [
-                                for (var i = 0; i < _clips.length; i++)
-                                  _clipFilmstripTile(
-                                    index: i,
-                                    width: _visibleDuration(i) * pps,
-                                    height: thumbH,
-                                    pps: pps,
-                                  ),
-                              ],
-                            ),
-                            if (_selectedClipIndex == null)
-                              ..._cutMarkers(pps, thumbH),
-                          ],
+                        SizedBox(height: gapH),
+                        SizedBox(
+                          height: thumbH,
+                          width: totalW,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Row(
+                                children: [
+                                  for (var i = 0; i < _clips.length; i++)
+                                    _clipFilmstripTile(
+                                      index: i,
+                                      width: _visibleDuration(i) * pps,
+                                      height: thumbH,
+                                      pps: pps,
+                                    ),
+                                ],
+                              ),
+                              if (_selectedClipIndex == null)
+                                ..._cutMarkers(pps, thumbH),
+                            ],
+                          ),
                         ),
-                      ),
-                      if (underH > 0) ...[
-                        SizedBox(height: rs.h(4)),
-                        // Effect/music lanes overlaid outside ListView so
-                        // trim/move handles beat strip scroll (slideshow).
-                        if (hasEffect) SizedBox(height: effectLaneH),
-                        if (hasEffect && hasMusic) SizedBox(height: rs.h(2)),
-                        if (hasMusic) SizedBox(height: musicLaneH),
+                        if (underH > 0) ...[
+                          SizedBox(height: rs.h(4)),
+                          // Effect/music lanes overlaid outside ListView so
+                          // trim/move handles beat strip scroll (slideshow).
+                          if (hasEffect) SizedBox(height: effectLaneH),
+                          if (hasEffect && hasMusic) SizedBox(height: rs.h(2)),
+                          if (hasMusic) SizedBox(height: musicLaneH),
+                          if (stickerRows > 0)
+                            SizedBox(height: visibleStickerH),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          // Effect trim/move UI outside ListView (slideshow effect lane).
-          if (hasEffect)
-            ListenableBuilder(
-              listenable: _stripController,
-              builder: (context, _) {
-                final effectTop = rulerH + gapH + thumbH + rs.h(4);
-                return Positioned(
-                  left: 0,
-                  right: 0,
-                  top: effectTop,
-                  height: effectLaneH,
-                  child: _effectTimelineLane(
-                    rs: rs,
-                    width: totalW,
+            // Effect trim/move UI outside ListView (slideshow effect lane).
+            if (hasEffect)
+              ListenableBuilder(
+                listenable: _stripController,
+                builder: (context, _) {
+                  final effectTop = rulerH + gapH + thumbH + rs.h(4);
+                  return Positioned(
+                    left: 0,
+                    right: 0,
+                    top: effectTop,
                     height: effectLaneH,
-                    pps: pps,
-                    leftPad: leftPad,
-                  ),
-                );
-              },
-            ),
-          // Music trim UI outside ListView so `<`/`>` drag is smooth.
-          if (hasMusic)
-            ListenableBuilder(
-              listenable: _stripController,
-              builder: (context, _) {
-                final musicTop =
+                    child: _effectTimelineLane(
+                      rs: rs,
+                      width: totalW,
+                      height: effectLaneH,
+                      pps: pps,
+                      leftPad: leftPad,
+                    ),
+                  );
+                },
+              ),
+            // Music trim UI outside ListView so `<`/`>` drag is smooth.
+            if (hasMusic)
+              ListenableBuilder(
+                listenable: _stripController,
+                builder: (context, _) {
+                  final musicTop =
+                      rulerH +
+                      gapH +
+                      thumbH +
+                      rs.h(4) +
+                      (hasEffect ? effectLaneH + rs.h(2) : 0.0);
+                  return Positioned(
+                    left: 0,
+                    right: 0,
+                    top: musicTop,
+                    height: musicLaneH,
+                    child: _musicTimelineLane(
+                      rs: rs,
+                      width: totalW,
+                      height: musicLaneH,
+                      pps: pps,
+                      leftPad: leftPad,
+                    ),
+                  );
+                },
+              ),
+            if (stickerRows > 0)
+              Positioned(
+                left: 0,
+                right: 0,
+                top:
                     rulerH +
                     gapH +
                     thumbH +
                     rs.h(4) +
-                    (hasEffect ? effectLaneH + rs.h(2) : 0.0);
-                return Positioned(
-                  left: 0,
-                  right: 0,
-                  top: musicTop,
-                  height: musicLaneH,
-                  child: _musicTimelineLane(
-                    rs: rs,
-                    width: totalW,
-                    height: musicLaneH,
-                    pps: pps,
-                    leftPad: leftPad,
-                  ),
-                );
-              },
-            ),
-          // Selection chrome sits outside ListView (slideshow pattern) so
-          // scroll is applied once via leftPad + startPx - scroll.
-          if (_selectedClipIndex != null)
-            ListenableBuilder(
-              listenable: _stripController,
-              builder: (context, _) {
-                final sel = _selectedClipIndex!;
-                if (sel < 0 || sel >= _clips.length) {
-                  return const SizedBox.shrink();
-                }
-                var startPx = 0.0;
-                for (var i = 0; i < sel; i++) {
-                  startPx += _visibleDuration(i) * pps;
-                }
-                final clipW = _visibleDuration(sel) * pps;
-                final scroll = _stripController.positions.length == 1
-                    ? _stripController.offset
-                    : 0.0;
-                final left = leftPad + startPx - scroll - handleW;
-                return Positioned(
-                  left: left,
-                  top: rulerH + gapH,
-                  width: clipW + handleW * 2,
-                  height: thumbH,
-                  child: _SelectedVideoClip(
-                    height: thumbH,
-                    durationSec: _visibleDuration(sel),
-                    pixelsPerSecond: pps,
-                    thumbBuilder: (w, h) => _clipThumbContent(sel, w, h, pps),
-                    // Trim handles: pan strip with finger, don't scrub-seek.
-                    onScrollTimeline: (dx) {
-                      if (_stripController.positions.length != 1) return;
-                      final next = (_stripController.offset - dx).clamp(
-                        0.0,
-                        _stripController.position.maxScrollExtent,
-                      );
-                      _syncingStrip = true;
-                      _stripController.jumpTo(next);
-                      _syncingStrip = false;
-                    },
-                    // Body drag: CapCut scrub — move timeline + seek playhead.
-                    onPanScrub: (dx) {
-                      if (_stripController.positions.length != 1) return;
-                      final next = (_stripController.offset - dx).clamp(
-                        0.0,
-                        _stripController.position.maxScrollExtent,
-                      );
-                      _syncingStrip = true;
-                      _stripController.jumpTo(next);
-                      _syncingStrip = false;
-                      _scheduleTimelineScrub(next);
-                    },
-                    onDragStart: () {
-                      setState(() => _trimDragging = true);
-                    },
-                    onLiveTrim: (inn, out) {
-                      setState(() {
-                        _liveTrimIn = inn;
-                        _liveTrimOut = out;
-                      });
-                    },
-                    onDragEnd: () {
-                      setState(() {
-                        _trimDragging = false;
-                        _liveTrimIn = null;
-                        _liveTrimOut = null;
-                      });
-                    },
-                    onCommitTrim: (inn, out) {
-                      _ensureTrimSlots();
-                      setState(() {
-                        _clipTrimIn[sel] = inn;
-                        _clipTrimOut[sel] = out;
-                      });
-                      unawaited(
-                        _controller?.seekTo(
-                          Duration(milliseconds: (inn * 1000).round()),
-                        ),
-                      );
-                    },
-                    sourceIn: _trimIn(sel),
-                    sourceOut: _trimOut(sel),
-                    sourceDuration: _sourceDuration(sel),
-                  ),
-                );
-              },
-            ),
-          if (_selectedClipIndex == null)
-            Positioned(
-              left: _stripPadLeft,
-              top: rulerH + gapH,
-              height: thumbH,
-              child: GestureDetector(
-                onTap: _addMoreClips,
-                child: Container(
-                  width: _plusW,
-                  height: thumbH,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    gradient: AppColors.primaryGradient,
-                    borderRadius: BorderRadius.circular(4),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x22000000),
-                        blurRadius: 6,
-                        offset: Offset(0, 1),
+                    (hasEffect ? effectLaneH + rs.h(2) : 0) +
+                    (hasMusic ? musicLaneH + rs.h(2) : 0),
+                height: visibleStickerH,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.vertical,
+                  hitTestBehavior: HitTestBehavior.deferToChild,
+                  child: SizedBox(
+                    height: stickerTotalH,
+                    child: ListenableBuilder(
+                      listenable: _stripController,
+                      builder: (context, _) => _buildStickerTimelineLanes(
+                        pps: pps,
+                        leftPad: leftPad,
+                        laneHeights: stickerLaneHeights,
+                        laneTops: stickerLaneTops,
+                        laneIndices: stickerLanes,
                       ),
-                    ],
+                    ),
                   ),
-                  child: const Icon(Icons.add, color: Colors.white, size: 28),
                 ),
               ),
-            ),
-        ],
-      ),
+            // Selection chrome sits outside ListView (slideshow pattern) so
+            // scroll is applied once via leftPad + startPx - scroll.
+            if (_selectedClipIndex != null)
+              ListenableBuilder(
+                listenable: _stripController,
+                builder: (context, _) {
+                  final sel = _selectedClipIndex!;
+                  if (sel < 0 || sel >= _clips.length) {
+                    return const SizedBox.shrink();
+                  }
+                  var startPx = 0.0;
+                  for (var i = 0; i < sel; i++) {
+                    startPx += _visibleDuration(i) * pps;
+                  }
+                  final clipW = _visibleDuration(sel) * pps;
+                  final scroll = _stripController.positions.length == 1
+                      ? _stripController.offset
+                      : 0.0;
+                  final left = leftPad + startPx - scroll - handleW;
+                  return Positioned(
+                    left: left,
+                    top: rulerH + gapH,
+                    width: clipW + handleW * 2,
+                    height: thumbH,
+                    child: _SelectedVideoClip(
+                      height: thumbH,
+                      durationSec: _visibleDuration(sel),
+                      pixelsPerSecond: pps,
+                      thumbBuilder: (w, h) => _clipThumbContent(sel, w, h, pps),
+                      // Trim handles: pan strip with finger, don't scrub-seek.
+                      onScrollTimeline: (dx) {
+                        if (_stripController.positions.length != 1) return;
+                        final next = (_stripController.offset - dx).clamp(
+                          0.0,
+                          _stripController.position.maxScrollExtent,
+                        );
+                        _syncingStrip = true;
+                        _stripController.jumpTo(next);
+                        _syncingStrip = false;
+                      },
+                      // Body drag: CapCut scrub — move timeline + seek playhead.
+                      onPanScrub: (dx) {
+                        if (_stripController.positions.length != 1) return;
+                        final next = (_stripController.offset - dx).clamp(
+                          0.0,
+                          _stripController.position.maxScrollExtent,
+                        );
+                        _syncingStrip = true;
+                        _stripController.jumpTo(next);
+                        _syncingStrip = false;
+                        _scheduleTimelineScrub(next);
+                      },
+                      onDragStart: () {
+                        setState(() => _trimDragging = true);
+                      },
+                      onLiveTrim: (inn, out) {
+                        setState(() {
+                          _liveTrimIn = inn;
+                          _liveTrimOut = out;
+                        });
+                      },
+                      onDragEnd: () {
+                        setState(() {
+                          _trimDragging = false;
+                          _liveTrimIn = null;
+                          _liveTrimOut = null;
+                        });
+                      },
+                      onCommitTrim: (inn, out) {
+                        _ensureTrimSlots();
+                        setState(() {
+                          _clipTrimIn[sel] = inn;
+                          _clipTrimOut[sel] = out;
+                        });
+                        unawaited(
+                          _controller?.seekTo(
+                            Duration(milliseconds: (inn * 1000).round()),
+                          ),
+                        );
+                      },
+                      sourceIn: _trimIn(sel),
+                      sourceOut: _trimOut(sel),
+                      sourceDuration: _sourceDuration(sel),
+                    ),
+                  );
+                },
+              ),
+            if (_selectedClipIndex == null)
+              Positioned(
+                left: _stripPadLeft,
+                top: rulerH + gapH,
+                height: thumbH,
+                child: GestureDetector(
+                  onTap: _addMoreClips,
+                  child: Container(
+                    width: _plusW,
+                    height: thumbH,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      gradient: AppColors.primaryGradient,
+                      borderRadius: BorderRadius.circular(4),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x22000000),
+                          blurRadius: 6,
+                          offset: Offset(0, 1),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(Icons.add, color: Colors.white, size: 28),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
+  }
+
+  Widget _buildStickerTimelineLanes({
+    required double pps,
+    required double leftPad,
+    required List<double> laneHeights,
+    required List<double> laneTops,
+    required List<int> laneIndices,
+  }) {
+    final scroll = _stripController.positions.length == 1
+        ? _stripController.offset
+        : 0.0;
+    return Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        for (var i = 0; i < _placedStickers.length; i++)
+          Builder(
+            builder: (context) {
+              final sticker = _placedStickers[i];
+              final (start, end) = _stickerRange(sticker);
+              return _stickerTimelineBar(
+                sticker,
+                index: i,
+                left: leftPad + start * pps - scroll,
+                top: laneTops[laneIndices[i]],
+                width: (end - start) * pps,
+                height: laneHeights[laneIndices[i]],
+                pps: pps,
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _stickerTimelineBar(
+    _PlacedVideoSticker sticker, {
+    required int index,
+    required double left,
+    required double top,
+    required double width,
+    required double height,
+    required double pps,
+  }) {
+    final selected = _selectedStickerId == sticker.id;
+    final minDuration = math.min(0.5, _totalDurationSec);
+    void select() => _selectSticker(sticker.id);
+    void dragStart() => setState(() {
+      _selectedStickerId = sticker.id;
+      _stickerTrimDragging = true;
+    });
+    void dragEnd() => setState(() => _stickerTrimDragging = false);
+    void changeStart(double dx) => setState(() {
+      final (start, end) = _stickerRange(sticker);
+      sticker.startSec = (start + dx / pps)
+          .clamp(0.0, end - minDuration)
+          .toDouble();
+      sticker.endSec = end;
+    });
+    void changeEnd(double dx) => setState(() {
+      final (start, end) = _stickerRange(sticker);
+      sticker.startSec = start;
+      sticker.endSec = (end + dx / pps)
+          .clamp(start + minDuration, _totalDurationSec)
+          .toDouble();
+    });
+    void move(double dx) => setState(() {
+      final (currentStart, end) = _stickerRange(sticker);
+      final duration = end - currentStart;
+      final start = (currentStart + dx / pps)
+          .clamp(0.0, _totalDurationSec - duration)
+          .toDouble();
+      sticker.startSec = start;
+      sticker.endSec = start + duration;
+    });
+    if (!selected) {
+      return Positioned(
+        key: ValueKey('sticker-bar-${sticker.id}'),
+        left: left,
+        top: top,
+        width: math.max(20, width),
+        height: height,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: select,
+          child: Center(
+            child: Container(
+              key: ValueKey('sticker-line-${sticker.id}'),
+              height: 5,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFC900),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Positioned(
+      key: ValueKey('sticker-bar-${sticker.id}'),
+      left: left,
+      top: top + 2,
+      width: math.max(36, width),
+      height: height - 4,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFC900),
+          border: Border.all(
+            color: selected ? Colors.white : const Color(0xFFE7AF00),
+            width: selected ? 2 : 1,
+          ),
+          borderRadius: BorderRadius.circular(4),
+          boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 3)],
+        ),
+        child: Row(
+          children: [
+            _stickerTrimHandle(
+              key: ValueKey('sticker-start-${sticker.id}'),
+              icon: Icons.chevron_left,
+              onStart: dragStart,
+              onUpdate: changeStart,
+              onEnd: dragEnd,
+            ),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: select,
+                onHorizontalDragStart: (_) => dragStart(),
+                onHorizontalDragUpdate: (details) => move(details.delta.dx),
+                onHorizontalDragEnd: (_) => dragEnd(),
+                onHorizontalDragCancel: dragEnd,
+                child: width < 60
+                    ? const SizedBox.shrink()
+                    : Row(
+                        children: [
+                          SizedBox.square(
+                            dimension: height - 10,
+                            child: Image(
+                              image: sticker.image,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(
+                              'Sticker ${index + 1}',
+                              overflow: TextOverflow.clip,
+                              softWrap: false,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+            _stickerTrimHandle(
+              key: ValueKey('sticker-end-${sticker.id}'),
+              icon: Icons.chevron_right,
+              onStart: dragStart,
+              onUpdate: changeEnd,
+              onEnd: dragEnd,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _stickerTrimHandle({
+    required Key key,
+    required IconData icon,
+    required VoidCallback onStart,
+    required ValueChanged<double> onUpdate,
+    required VoidCallback onEnd,
+  }) => GestureDetector(
+    key: key,
+    behavior: HitTestBehavior.opaque,
+    onHorizontalDragStart: (_) => onStart(),
+    onHorizontalDragUpdate: (details) => onUpdate(details.delta.dx),
+    onHorizontalDragEnd: (_) => onEnd(),
+    onHorizontalDragCancel: onEnd,
+    child: Container(
+      width: 16,
+      color: Colors.white,
+      child: Icon(icon, size: 13, color: Colors.black87),
+    ),
+  );
+
+  _PlacedVideoSticker? get _selectedSticker => _placedStickers
+      .where((sticker) => sticker.id == _selectedStickerId)
+      .firstOrNull;
+
+  void _selectSticker(String id) {
+    unawaited(_pausePreview());
+    setState(() {
+      _selectedStickerId = _selectedStickerId == id ? null : id;
+      if (_selectedStickerId != null) {
+        _selectedClipIndex = null;
+        _musicToolsOpen = false;
+        _musicTrackSelected = false;
+        _effectsToolsOpen = false;
+        _effectsTrackSelected = false;
+        _bgToolsOpen = false;
+        _tool = null;
+      }
+    });
+  }
+
+  bool get _canSplitSelectedSticker {
+    final sticker = _selectedSticker;
+    if (sticker == null) return false;
+    final (start, end) = _stickerRange(sticker);
+    final at = _scrubPositionSec ?? _globalPositionSec;
+    return at >= start + 0.5 && at <= end - 0.5;
+  }
+
+  void _splitSelectedSticker() {
+    final sticker = _selectedSticker;
+    if (sticker == null || !_canSplitSelectedSticker) return;
+    final at = _scrubPositionSec ?? _globalPositionSec;
+    final (start, end) = _stickerRange(sticker);
+    final newRight = _PlacedVideoSticker(
+      id: 'sticker_${DateTime.now().microsecondsSinceEpoch}',
+      image: sticker.image,
+      nx: sticker.nx,
+      ny: sticker.ny,
+      scale: sticker.scale,
+      startSec: at,
+      endSec: end,
+      mirrored: sticker.mirrored,
+      quarterTurns: sticker.quarterTurns,
+    );
+    setState(() {
+      sticker.startSec = start;
+      sticker.endSec = at;
+      _placedStickers.insert(_placedStickers.indexOf(sticker) + 1, newRight);
+      _selectedStickerId = newRight.id;
+    });
   }
 
   void _selectEffectTrack() {
@@ -4450,16 +4874,13 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _musicEditOpen = false;
       _tool = null;
       _selectedClipIndex = null;
+      _selectedStickerId = null;
     });
   }
 
   void _commitEffectTimelineRange(double start, double end) {
     final total = _totalDurationSec;
-    final (s, e) = clampTimelineRange(
-      start: start,
-      end: end,
-      duration: total,
-    );
+    final (s, e) = clampTimelineRange(start: start, end: end, duration: total);
     setState(() {
       _effectStartSec = s;
       _effectEndSec = (e - total).abs() < 0.05 ? null : e;
@@ -4517,6 +4938,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       _effectsTrackSelected = false;
       _tool = null;
       _selectedClipIndex = null;
+      _selectedStickerId = null;
     });
   }
 
@@ -4530,29 +4952,32 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   }) {
     final music = _music;
     if (music == null) return const SizedBox.shrink();
-    Widget lane(MusicTrack track, {required bool selected, required bool showBackground}) =>
-        _VideoMusicTimelineLane(
-          key: ValueKey(track),
-          music: track,
-          videoDur: _totalDurationSec,
-          width: width,
-          height: height,
-          leftPad: leftPad,
-          stripController: _stripController,
-          pixelsPerSecond: pps,
-          selected: selected,
-          showBackground: showBackground,
-          labelSize: rs.sp(11),
-          onSelect: () => _selectMusicTrack(track),
-          onCommitRange: (start, end) {
-            if (!identical(track, _music)) _selectMusicTrack(track);
-            _commitMusicTimelineRange(start, end);
-          },
-          onCommitMove: (start) => _commitMusicTimelineMove(track, start),
-          onScrollTimeline: _scrollStripByDx,
-          onDragStart: () => setState(() => _musicTrimDragging = true),
-          onDragEnd: () => setState(() => _musicTrimDragging = false),
-        );
+    Widget lane(
+      MusicTrack track, {
+      required bool selected,
+      required bool showBackground,
+    }) => _VideoMusicTimelineLane(
+      key: ValueKey(track),
+      music: track,
+      videoDur: _totalDurationSec,
+      width: width,
+      height: height,
+      leftPad: leftPad,
+      stripController: _stripController,
+      pixelsPerSecond: pps,
+      selected: selected,
+      showBackground: showBackground,
+      labelSize: rs.sp(11),
+      onSelect: () => _selectMusicTrack(track),
+      onCommitRange: (start, end) {
+        if (!identical(track, _music)) _selectMusicTrack(track);
+        _commitMusicTimelineRange(start, end);
+      },
+      onCommitMove: (start) => _commitMusicTimelineMove(track, start),
+      onScrollTimeline: _scrollStripByDx,
+      onDragStart: () => setState(() => _musicTrimDragging = true),
+      onDragEnd: () => setState(() => _musicTrimDragging = false),
+    );
     return Stack(
       children: [
         for (var i = 0; i < _otherMusicTracks.length; i++)
@@ -4611,8 +5036,8 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   Builder(
                     builder: (_) {
                       final action = actions[i];
-                      final enabled = action.id == 'add' ||
-                          (active && _music != null);
+                      final enabled =
+                          action.id == 'add' || (active && _music != null);
                       final color = enabled
                           ? AppColors.textDark
                           : AppColors.textMuted;
@@ -5022,7 +5447,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   ),
                   padding: const EdgeInsets.only(left: 4, top: 3, right: 4),
                   alignment: Alignment.topLeft,
-                  child: AppText('{0}s', arguments: [animDur.toStringAsFixed(1)],
+                  child: AppText(
+                    '{0}s',
+                    arguments: [animDur.toStringAsFixed(1)],
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     style: const TextStyle(
@@ -5050,7 +5477,9 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
                   ),
                   padding: const EdgeInsets.only(left: 4, top: 3, right: 4),
                   alignment: Alignment.topRight,
-                  child: AppText('{0}s', arguments: [outDur.toStringAsFixed(1)],
+                  child: AppText(
+                    '{0}s',
+                    arguments: [outDur.toStringAsFixed(1)],
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     style: const TextStyle(
@@ -5920,6 +6349,112 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     );
   }
 
+  Widget _buildStickerEditorToolbar(AppResponsive rs) {
+    Widget action({
+      required String label,
+      required IconData icon,
+      required VoidCallback? onTap,
+      String? asset,
+    }) => SizedBox(
+      width: rs.w(68),
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            asset == null
+                ? Icon(
+                    icon,
+                    size: rs.r(26),
+                    color: onTap == null ? Colors.black26 : Colors.black87,
+                  )
+                : Image.asset(
+                    asset,
+                    width: rs.r(26),
+                    height: rs.r(26),
+                    color: onTap == null ? Colors.black26 : Colors.black87,
+                  ),
+            SizedBox(height: rs.h(4)),
+            AppText(
+              label,
+              style: TextStyle(
+                fontSize: rs.sp(11),
+                color: onTap == null ? Colors.black26 : Colors.black87,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Container(
+      height: rs.h(72),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: rs.w(48),
+            child: IconButton(
+              tooltip: 'Back to editor tools',
+              onPressed: () => setState(() => _selectedStickerId = null),
+              icon: const Icon(Icons.arrow_back_ios_new_rounded),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                action(
+                  label: 'Sticker',
+                  icon: Icons.emoji_emotions_outlined,
+                  asset: 'assets/images/editor/sticker.png',
+                  onTap: () => _selectTool(VideoEditorTool.sticker),
+                ),
+                action(
+                  label: 'Split',
+                  icon: Icons.content_cut_rounded,
+                  onTap: _canSplitSelectedSticker
+                      ? _splitSelectedSticker
+                      : null,
+                ),
+                action(
+                  label: 'Delete',
+                  icon: Icons.delete_outline_rounded,
+                  onTap: () => setState(() {
+                    _placedStickers.removeWhere(
+                      (s) => s.id == _selectedStickerId,
+                    );
+                    _selectedStickerId = null;
+                  }),
+                ),
+                action(
+                  label: 'Mirror',
+                  icon: Icons.flip_rounded,
+                  onTap: () => setState(() {
+                    final sticker = _selectedSticker;
+                    if (sticker != null) sticker.mirrored = !sticker.mirrored;
+                  }),
+                ),
+                action(
+                  label: 'Rotate',
+                  icon: Icons.rotate_right_rounded,
+                  onTap: () => setState(() {
+                    final sticker = _selectedSticker;
+                    if (sticker != null) {
+                      sticker.quarterTurns = (sticker.quarterTurns + 1) % 4;
+                    }
+                  }),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   String _toolLabel(VideoEditorTool t) => switch (t) {
     VideoEditorTool.edit => 'Edit',
     VideoEditorTool.text => 'Text',
@@ -5927,6 +6462,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     VideoEditorTool.effects => 'Effects',
     VideoEditorTool.filters => 'Filter',
     VideoEditorTool.sticker => 'Sticker',
+    VideoEditorTool.frame => 'Frame',
     VideoEditorTool.aspectRatio => 'Ratio',
     VideoEditorTool.background => 'Background',
   };
@@ -5938,6 +6474,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     VideoEditorTool.effects => 'assets/images/editor/effects.png',
     VideoEditorTool.filters => 'assets/images/editor/filter.png',
     VideoEditorTool.sticker => 'assets/images/editor/sticker.png',
+    VideoEditorTool.frame => 'assets/images/editor/frame.png',
     VideoEditorTool.aspectRatio => null,
     VideoEditorTool.background => 'assets/images/editor/bg.png',
   };
@@ -5949,9 +6486,24 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     VideoEditorTool.effects => Icons.auto_awesome,
     VideoEditorTool.filters => Icons.filter_vintage_outlined,
     VideoEditorTool.sticker => Icons.emoji_emotions_outlined,
+    VideoEditorTool.frame => Icons.crop_din_outlined,
     VideoEditorTool.aspectRatio => Icons.aspect_ratio,
     VideoEditorTool.background => Icons.format_color_fill_outlined,
   };
+
+  Widget _buildFrameSheet(AppResponsive rs) {
+    return SectionSheet(
+      title: 'Frame',
+      height: _bottomWorkspaceH - rs.h(72),
+      compactHeader: true,
+      onClose: () => setState(() => _tool = null),
+      onConfirm: () => setState(() => _tool = null),
+      child: FramePickerPanel(
+        selectedAsset: _selectedFrameAsset,
+        onSelect: (asset) => setState(() => _selectedFrameAsset = asset),
+      ),
+    );
+  }
 
   Widget _buildFilterSheet() {
     final frames = _clips.isEmpty
@@ -5983,7 +6535,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       }
       _stickersBeforeEdit = const [];
       _tool = null;
-      _selectedStickerId = null;
+      if (!apply) _selectedStickerId = null;
     });
   }
 
@@ -5993,7 +6545,7 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
       onExpand: () => setState(() => _expandedStickers = !_expandedStickers),
       onCancel: () => _finishStickers(apply: false),
       onConfirm: () => _finishStickers(apply: true),
-      onSelected: _addTattooSticker,
+      onSelected: (image) => unawaited(_addTattooSticker(image)),
       onClear: () => setState(() {
         _placedStickers.clear();
         _selectedStickerId = null;
@@ -6001,14 +6553,39 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
     );
   }
 
-  void _addTattooSticker(ImageProvider image) {
+  Future<void> _addTattooSticker(ImageProvider image) async {
+    if (image is MemoryImage) {
+      try {
+        final root = await getApplicationSupportDirectory();
+        final directory = Directory(p.join(root.path, 'video_stickers'));
+        await directory.create(recursive: true);
+        final file = File(
+          p.join(
+            directory.path,
+            'sticker_${DateTime.now().microsecondsSinceEpoch}.png',
+          ),
+        );
+        await file.writeAsBytes(image.bytes, flush: true);
+        image = FileImage(file);
+      } catch (error) {
+        debugPrint('Could not save emoji sticker: $error');
+        return;
+      }
+    }
+    if (!mounted) return;
     final n = _placedStickers.length;
+    final total = _totalDurationSec;
+    final start = (_scrubPositionSec ?? _globalPositionSec)
+        .clamp(0.0, math.max(0.0, total - math.min(0.5, total)))
+        .toDouble();
     final placed = _PlacedVideoSticker(
       id: 'sticker_${DateTime.now().millisecondsSinceEpoch}_$n',
       image: image,
       nx: (0.55 + (n % 4) * 0.08).clamp(0.12, 0.88),
       ny: (0.22 + (n % 3) * 0.14).clamp(0.12, 0.88),
       scale: 1,
+      startSec: start,
+      endSec: math.min(total, start + 3),
     );
     setState(() {
       _placedStickers.add(placed);
@@ -6019,38 +6596,52 @@ class _VideoEditorScreenState extends State<VideoEditorScreen> {
   List<Widget> _buildPlacedStickerLayers(double canvasW, double canvasH) {
     if (_placedStickers.isEmpty) return const [];
     final base = math.min(canvasW, canvasH) * 0.28;
+    final time = _scrubPositionSec ?? _globalPositionSec;
     return [
       for (final s in _placedStickers)
-        Positioned(
-          left: s.nx * canvasW - (base * s.scale) / 2,
-          top: s.ny * canvasH - (base * s.scale) / 2,
-          width: base * s.scale,
-          height: base * s.scale,
-          child: GestureDetector(
-            onTap: () => setState(() => _selectedStickerId = s.id),
-            onPanUpdate: (d) {
-              setState(() {
-                _selectedStickerId = s.id;
-                s.nx = (s.nx + d.delta.dx / canvasW).clamp(0.05, 0.95);
-                s.ny = (s.ny + d.delta.dy / canvasH).clamp(0.05, 0.95);
-              });
-            },
-            child: DecoratedBox(
-              decoration: _selectedStickerId == s.id
-                  ? BoxDecoration(
-                      border: Border.all(color: AppColors.primary, width: 1.5),
-                      borderRadius: BorderRadius.circular(6),
-                    )
-                  : const BoxDecoration(),
-              child: Image(
-                image: s.image,
-                fit: BoxFit.contain,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.medium,
+        if (time >= _stickerRange(s).$1 && time < _stickerRange(s).$2)
+          Positioned(
+            left: s.nx * canvasW - (base * s.scale) / 2,
+            top: s.ny * canvasH - (base * s.scale) / 2,
+            width: base * s.scale,
+            height: base * s.scale,
+            child: GestureDetector(
+              onTap: () => _selectSticker(s.id),
+              onPanStart: (_) {
+                if (_selectedStickerId != s.id) _selectSticker(s.id);
+              },
+              onPanUpdate: (d) {
+                setState(() {
+                  _selectedStickerId = s.id;
+                  s.nx = (s.nx + d.delta.dx / canvasW).clamp(0.05, 0.95);
+                  s.ny = (s.ny + d.delta.dy / canvasH).clamp(0.05, 0.95);
+                });
+              },
+              child: Transform.rotate(
+                angle: s.quarterTurns * math.pi / 2,
+                child: DecoratedBox(
+                  decoration: _selectedStickerId == s.id
+                      ? BoxDecoration(
+                          border: Border.all(
+                            color: AppColors.primary,
+                            width: 1.5,
+                          ),
+                          borderRadius: BorderRadius.circular(6),
+                        )
+                      : const BoxDecoration(),
+                  child: Transform.flip(
+                    flipX: s.mirrored,
+                    child: Image(
+                      image: s.image,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      filterQuality: FilterQuality.medium,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
     ];
   }
 
@@ -6831,7 +7422,9 @@ class _SelectedVideoClipState extends State<_SelectedVideoClip> {
                               gradient: AppColors.primaryGradient,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: AppText('{0}s', arguments: [_timelineVisible.toStringAsFixed(1)],
+                            child: AppText(
+                              '{0}s',
+                              arguments: [_timelineVisible.toStringAsFixed(1)],
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
@@ -6983,10 +7576,9 @@ class _VideoEffectTimelineLaneState extends State<_VideoEffectTimelineLane> {
     setState(() {
       _clampLive(videoDur);
       final len = _liveEnd! - _liveStart!;
-      final ns = (_liveStart! + dSec).clamp(
-        0.0,
-        math.max(0.0, videoDur - len),
-      ).toDouble();
+      final ns = (_liveStart! + dSec)
+          .clamp(0.0, math.max(0.0, videoDur - len))
+          .toDouble();
       _liveStart = ns;
       _liveEnd = ns + len;
     });
@@ -7316,39 +7908,37 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
     setState(() {
       _clampLive(videoDur);
       final len = _liveEnd! - _liveStart!;
-      final ns = (_liveStart! + dSec).clamp(
-        0.0,
-        math.max(0.0, videoDur - len),
-      ).toDouble();
+      final ns = (_liveStart! + dSec)
+          .clamp(0.0, math.max(0.0, videoDur - len))
+          .toDouble();
       _liveStart = ns;
       _liveEnd = ns + len;
     });
   }
 
   void _startMoveAutoScroll() {
-    _moveAutoScrollTimer ??= Timer.periodic(
-      const Duration(milliseconds: 30),
-      (_) {
-        if (!mounted || !_interacting || !_moving || _holdGlobalX == null) {
-          return;
-        }
-        final box = context.findRenderObject();
-        if (box is! RenderBox) return;
-        final left = box.localToGlobal(Offset.zero).dx;
-        final right = left + box.size.width;
-        const edge = 42.0;
-        final x = _holdGlobalX!;
-        final direction = x < left + edge
-            ? -1.0
-            : x > right - edge
-            ? 1.0
-            : 0.0;
-        if (direction == 0) return;
-        final step = direction * 7.0;
-        _moveByDx(step);
-        widget.onScrollTimeline(-step);
-      },
-    );
+    _moveAutoScrollTimer ??= Timer.periodic(const Duration(milliseconds: 30), (
+      _,
+    ) {
+      if (!mounted || !_interacting || !_moving || _holdGlobalX == null) {
+        return;
+      }
+      final box = context.findRenderObject();
+      if (box is! RenderBox) return;
+      final left = box.localToGlobal(Offset.zero).dx;
+      final right = left + box.size.width;
+      const edge = 42.0;
+      final x = _holdGlobalX!;
+      final direction = x < left + edge
+          ? -1.0
+          : x > right - edge
+          ? 1.0
+          : 0.0;
+      if (direction == 0) return;
+      final step = direction * 7.0;
+      _moveByDx(step);
+      widget.onScrollTimeline(-step);
+    });
   }
 
   void _commitInteract() {
@@ -7502,20 +8092,21 @@ class _VideoMusicTimelineLaneState extends State<_VideoMusicTimelineLane> {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          if (widget.showBackground) Positioned(
-            left: trackLeft,
-            width: trackWidth,
-            top: 2,
-            bottom: 2,
-            child: IgnorePointer(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0x33F8BBD0),
-                  borderRadius: BorderRadius.circular(2),
+          if (widget.showBackground)
+            Positioned(
+              left: trackLeft,
+              width: trackWidth,
+              top: 2,
+              bottom: 2,
+              child: IgnorePointer(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0x33F8BBD0),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
             ),
-          ),
           Positioned(
             left: posLeft,
             width: posWidth,
